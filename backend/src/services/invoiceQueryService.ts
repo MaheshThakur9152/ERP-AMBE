@@ -613,6 +613,7 @@ export class InvoiceQueryService {
           const maxRes = await client.query(
             `SELECT MAX(SUBSTRING(i.invoice_no FROM '([0-9]+)$')::integer) AS max_num
              FROM public.invoices i
+             JOIN public.companies company ON company.id = $1
              WHERE (
                i.company_id = $1
                OR ($2 != '' AND i.invoice_no LIKE $2 || '%')
@@ -1105,6 +1106,7 @@ export class InvoiceQueryService {
       const maxTaxRes = await client.query(
         `SELECT MAX(SUBSTRING(i.invoice_no FROM '([0-9]+)$')::integer) AS max_num
          FROM public.invoices i
+         JOIN public.companies company ON company.id = $1
          WHERE (
                i.company_id = $1
                OR ($2 != '' AND i.invoice_no LIKE $2 || '%')
