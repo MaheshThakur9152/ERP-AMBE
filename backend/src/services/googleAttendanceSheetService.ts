@@ -819,8 +819,10 @@ export class GoogleAttendanceSheetService {
       `SELECT id, biometric_code, employee_name, weekly_off, designation
        FROM public.staff
        WHERE site_id = $1 AND (status IS NULL OR status NOT IN ('Deleted', 'Stopped'))
+         -- Match the attendance grid: inactive staff only appear up to the month they left
+         AND (status IS DISTINCT FROM 'Inactive' OR (left_date IS NOT NULL AND left_date >= make_date($2, $3, 1)))
        ORDER BY designation ASC, employee_name ASC;`,
-      [siteId]
+      [siteId, yearNum, monthNum]
     );
     const staffList = staffRes.rows || [];
 
