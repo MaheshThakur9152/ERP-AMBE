@@ -18,6 +18,9 @@ import {
   Calculator,
   Loader2,
   ExternalLink,
+  UserX,
+  UserCheck,
+  Pencil,
 } from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import {
@@ -31,6 +34,7 @@ import { mapDbToAttendanceTemplate, getWeeklyOffDayNum } from '../utils/attendan
 import { fetchWithRetry } from '@/lib/apiClient';
 import { pdfService } from '@/services/pdfService';
 import { AddStaffModal } from './AddStaffModal';
+import { StaffFormModal } from '@/features/staff/components/StaffFormModal';
 
 interface SiteItem {
   id: string;
@@ -68,6 +72,13 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
 
   const [showAddStaffModal, setShowAddStaffModal] = useState<boolean>(false);
   const [refreshKey, setRefreshKey] = useState<number>(0);
+
+  // Staff actions modal (opened from avatar): edit details / deactivate from a left date
+  const rawStaffByIdRef = useRef<Map<string, any>>(new Map());
+  const [actionStaff, setActionStaff] = useState<any | null>(null);
+  const [editStaff, setEditStaff] = useState<any | null>(null);
+  const [leftDate, setLeftDate] = useState<string>('');
+  const [leftReason, setLeftReason] = useState<string>('');
   const [isGeneratingMinervaPdf, setIsGeneratingMinervaPdf] = useState<boolean>(false);
   const [printMode, setPrintMode] = useState<'standard' | 'minerva'>('standard');
 
@@ -546,6 +557,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
             dbStaff = dbStaff.filter((st: any) => (st.site_id || st.siteId) === selectedSiteFilter);
           }
 
+          rawStaffByIdRef.current = new Map(dbStaff.map((st: any) => [st.id, st]));
           const monthStart = new Date(Number(selectedYear), Number(selectedMonth) - 1, 1);
 
           const activeStaffList = dbStaff.filter((st: any) => {
@@ -574,6 +586,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
             siteName: st.site_name || st.siteName || '',
             weeklyOff: (st.weekly_off || st.weeklyOff || 'SUN').toUpperCase(),
             status: st.status || 'Active',
+            leavingDate: st.left_date || st.leftDate || '',
           }));
 
           if (isMounted) {
@@ -779,8 +792,147 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     }, 150);
   };
 
+  const openStaffActions = (empId: string) => {
+    const raw = rawStaffByIdRef.current.get(empId);
+    if (!raw) return;
+    const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
+    setActionStaff(raw);
+    setLeftDate(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`);
+    setLeftReason('');
+  };
+
+  const updateStaffStatus = async (body: Record<string, any>, okMsg: string) => {
+    if (!actionStaff?.id) return;
+    try {
+      const res = await fetchWithRetry(`/api/staff/${actionStaff.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Failed to update staff');
+      }
+      toast.success(okMsg);
+      setActionStaff(null);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update staff');
+    }
+  };
+
+  const actionStaffName = actionStaff?.employee_name || actionStaff?.name || 'Staff';
+  const actionStaffLeft = String(actionStaff?.left_date || actionStaff?.leftDate || '').slice(0, 10);
+
   return (
     <div className="space-y-6 font-sans text-gray-800 bg-white p-6 rounded-2xl shadow-xs border border-gray-100">
+      <StaffFormModal
+        isOpen={!!editStaff}
+        mode="edit"
+        existingStaff={editStaff}
+        sites={siteList}
+        onClose={() => setEditStaff(null)}
+        onSuccess={() => {
+          setEditStaff(null);
+          setRefreshKey((prev) => prev + 1);
+        }}
+      />
+
+      {actionStaff && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setActionStaff(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl w-full max-w-sm border border-gray-200 p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+              <h3 className="font-bold text-gray-900 text-base">{actionStaffName}</h3>
+              <button
+                type="button"
+                onClick={() => setActionStaff(null)}
+                className="text-gray-400 hover:text-gray-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditStaff(actionStaff);
+                setActionStaff(null);
+              }}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg cursor-pointer"
+            >
+              <Pencil className="w-4 h-4" />
+              Edit Details
+            </button>
+
+            {actionStaff.status === 'Inactive' ? (
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <p className="text-xs text-gray-600">
+                  Inactive{actionStaffLeft ? ` since ${actionStaffLeft}` : ''}. Shown in attendance up to the month they left.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateStaffStatus({ status: 'Active', left_date: null, inactive_reason: '' }, `${actionStaffName} reactivated`)
+                  }
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                >
+                  <UserCheck className="w-4 h-4" />
+                  Reactivate
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 pt-2 border-t border-gray-100">
+                <p className="text-xs text-gray-600">
+                  Deactivate from left date. Staff stays visible in months up to and including the left month (history intact), hidden after.
+                </p>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Left Date <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={leftDate}
+                    onChange={(e) => setLeftDate(e.target.value)}
+                    className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-rose-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Reason (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Resigned, Terminated, Site transfer"
+                    value={leftReason}
+                    onChange={(e) => setLeftReason(e.target.value)}
+                    className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-rose-500"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!leftDate}
+                  onClick={() =>
+                    updateStaffStatus(
+                      { status: 'Inactive', left_date: leftDate, inactive_reason: leftReason },
+                      `${actionStaffName} marked as Inactive`
+                    )
+                  }
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-lg cursor-pointer"
+                >
+                  <UserX className="w-4 h-4" />
+                  Deactivate
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Add Staff Modal */}
       {showAddStaffModal && (
         <AddStaffModal
@@ -1211,9 +1363,21 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                       <div className="flex items-center justify-between gap-2 min-w-[210px]">
                         <div className="flex items-center gap-3">
                           {/* Circle Avatar with Initials */}
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-xs flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openStaffActions(emp.id);
+                            }}
+                            title="Edit details / deactivate"
+                            className={`w-10 h-10 rounded-full text-white flex items-center justify-center font-bold text-xs shadow-xs flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-blue-300 ${
+                              emp.status === 'Inactive'
+                                ? 'bg-gray-400'
+                                : 'bg-gradient-to-tr from-blue-600 to-indigo-600'
+                            }`}
+                          >
                             {(emp.name || 'NS').slice(0, 2).toUpperCase()}
-                          </div>
+                          </button>
 
                           <div className="text-left">
                             <div className="flex items-center gap-1.5">
@@ -1226,6 +1390,11 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                             </div>
                             <div className="flex items-center gap-2 text-[11px] text-gray-500 font-mono mt-0.5">
                               <span>{emp.biometricCode}</span>
+                              {emp.status === 'Inactive' && emp.leavingDate && (
+                                <span className="text-[9px] font-sans font-bold text-rose-600 bg-rose-50 border border-rose-200 px-1 rounded">
+                                  LEFT {String(emp.leavingDate).slice(0, 10)}
+                                </span>
+                              )}
                               {emp.phone && (
                                 <span className="text-blue-600 font-sans font-bold">
                                   {emp.phone}
