@@ -164,7 +164,9 @@ export const PayslipHub: React.FC = () => {
   const modalTotalDeductions =
     editEpf + editEsic + editPt + editAdvances + modalTotalCustomDeductions;
 
-  const modalAutoNetPayable = modalTotalEarnings - modalTotalDeductions;
+  // Part bonus is paid on top of gross (Payroll "Total Net Salary"), so it stays out of earned_gross.
+  const modalPartBonus = Number(activeEditPayslipRecord?.earned_part_bonus || 0);
+  const modalAutoNetPayable = modalTotalEarnings + modalPartBonus - modalTotalDeductions;
 
   // Auto-sync Net Payable if user has not manually set a custom net payable amount
   useEffect(() => {
@@ -234,7 +236,7 @@ export const PayslipHub: React.FC = () => {
     const calcEarnedGross = basic + hra + other + conveyance + incentive + totalCustEarn;
     const totalCustDeduct = initialCustomDeductions.reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const calcTotalDeduct = epf + esic + pt + adv + totalCustDeduct;
-    const autoCalculatedNet = calcEarnedGross - calcTotalDeduct;
+    const autoCalculatedNet = calcEarnedGross + Number(record.earned_part_bonus || 0) - calcTotalDeduct;
 
     const hasCustomNetFlag = Boolean(record.manual_override_data?.is_custom_net_payable);
     const isManuallyEdited = Boolean(record.is_manually_edited);
@@ -320,7 +322,7 @@ export const PayslipHub: React.FC = () => {
     const totalDeductions =
       editEpf + editEsic + editPt + editAdvances + totalCustomDeductions;
 
-    const finalNetSalary = editNetPayable;
+    const finalNetSalary = editNetPayable - modalPartBonus;
     const finalTotalNetSalary = editNetPayable;
 
     const existingAuditLog =
@@ -720,8 +722,10 @@ export const PayslipHub: React.FC = () => {
     const earnedConveyance = Number(record.earned_conveyance || 0);
     const earnedIncentive = Number(record.earned_incentive || 0);
 
+    const earnedPartBonus = Number(record.earned_part_bonus || 0);
+
     const totalEarnings =
-      earnedBasic + earnedHra + earnedOther + earnedConveyance + earnedIncentive + totalCustomEarnings;
+      earnedBasic + earnedHra + earnedOther + earnedConveyance + earnedIncentive + earnedPartBonus + totalCustomEarnings;
 
     const epfVal = Number(record.epf || record.epf_deduction || 0);
     const esicVal = Number(record.esic || record.esic_deduction || 0);
@@ -732,7 +736,7 @@ export const PayslipHub: React.FC = () => {
     const calculatedNet = totalEarnings - totalDeductions;
 
     const totalNetPayable =
-      record.is_manually_edited && record.total_net_salary != null
+      record.manual_override_data?.is_custom_net_payable && record.total_net_salary != null
         ? Number(record.total_net_salary)
         : calculatedNet;
 
@@ -864,6 +868,9 @@ export const PayslipHub: React.FC = () => {
                 <div className="flex justify-between border-b border-dotted border-gray-200"><span>Conveyance</span><span>{earnedConveyance.toLocaleString('en-IN')}</span></div>
                 {earnedIncentive > 0 && (
                   <div className="flex justify-between border-b border-dotted border-gray-200"><span>Incentive</span><span>{earnedIncentive.toLocaleString('en-IN')}</span></div>
+                )}
+                {earnedPartBonus > 0 && (
+                  <div className="flex justify-between border-b border-dotted border-gray-200"><span>Part Bonus</span><span>{earnedPartBonus.toLocaleString('en-IN')}</span></div>
                 )}
                 {customEarningsList.map((item, idx) => (
                   <div key={item.id || idx} className="flex justify-between border-b border-dotted border-gray-200 text-teal-800">
@@ -1286,7 +1293,7 @@ export const PayslipHub: React.FC = () => {
                       Earnings (₹)
                     </h3>
                     <span className="font-mono font-bold text-teal-800 text-xs">
-                      Total: ₹{modalTotalEarnings.toLocaleString('en-IN')}
+                      Total: ₹{(modalTotalEarnings + modalPartBonus).toLocaleString('en-IN')}
                     </span>
                   </div>
 
@@ -1336,6 +1343,13 @@ export const PayslipHub: React.FC = () => {
                         className="w-1/2 bg-white border border-gray-300 rounded-lg px-2.5 py-1 font-mono text-xs outline-none focus:ring-2 focus:ring-teal-500"
                       />
                     </div>
+
+                    {modalPartBonus > 0 && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-gray-700 w-1/2 font-medium">Part Bonus</span>
+                        <span className="w-1/2 px-2.5 py-1 font-mono text-xs">{modalPartBonus.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
 
                     {/* Custom Earnings Rows */}
                     {editCustomEarnings.map((item, idx) => (
