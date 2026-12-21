@@ -14,6 +14,7 @@ import {
   ChevronDown,
   X,
   Check,
+  CheckSquare,
   Trash2,
   Calculator,
   Loader2,
@@ -127,6 +128,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
   // Multi-select state
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
   const [selectedCellKeys, setSelectedCellKeys] = useState<Set<string>>(new Set());
   const [anchorCell, setAnchorCell] = useState<{ empIdx: number; day: number } | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ empIdx: number; day: number } | null>(null);
@@ -319,13 +321,13 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     day: number,
     e: React.MouseEvent
   ) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !isMultiSelectMode) return;
 
     if (e.shiftKey && anchorCell) {
       const keys = computeRangeKeys(anchorCell.empIdx, empIdx, anchorCell.day, day);
       setSelectedCellKeys(keys);
       setFocusedCell({ empIdx, day });
-    } else if (e.ctrlKey || e.metaKey) {
+    } else {
       const emp = filteredEmployees[empIdx];
       const dateStr = `${selectedYear}-${selectedMonth.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
       const key = `${emp.id}:${dateStr}`;
@@ -337,17 +339,17 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
       });
       setAnchorCell({ empIdx, day });
       setFocusedCell({ empIdx, day });
-    } else {
-      const keys = computeRangeKeys(empIdx, empIdx, day, day);
-      setSelectedCellKeys(keys);
-      setAnchorCell({ empIdx, day });
-      setFocusedCell({ empIdx, day });
       setIsMouseDown(true);
     }
   };
 
   const handleCellMouseEnter = (empIdx: number, day: number) => {
-    if (isMouseDown && anchorCell) {
+    if (
+      isMultiSelectMode &&
+      isMouseDown &&
+      anchorCell &&
+      (empIdx !== anchorCell.empIdx || day !== anchorCell.day)
+    ) {
       const keys = computeRangeKeys(anchorCell.empIdx, empIdx, anchorCell.day, day);
       setSelectedCellKeys(keys);
       setFocusedCell({ empIdx, day });
@@ -355,6 +357,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   };
 
   const handleSelectRow = (empIdx: number) => {
+    setIsMultiSelectMode(true);
     const keys = computeRangeKeys(empIdx, empIdx, 1, daysInMonth);
     setSelectedCellKeys(keys);
     setAnchorCell({ empIdx, day: 1 });
@@ -1241,6 +1244,26 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                 <CalendarDays size={14} />
                 <span>{attendanceStats.totalWorkingScore} SCORE</span>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMultiSelectMode((prev) => {
+                    if (prev) setSelectedCellKeys(new Set());
+                    return !prev;
+                  });
+                }}
+                aria-pressed={isMultiSelectMode}
+                title="Toggle Multi-Select mode to click or drag cells for bulk updates"
+                className={`px-3 py-1 rounded-lg flex items-center gap-1.5 text-xs font-bold shadow-2xs border transition-all cursor-pointer ${
+                  isMultiSelectMode
+                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700 ring-2 ring-indigo-300'
+                    : 'bg-white hover:bg-indigo-50 text-indigo-700 border-indigo-200'
+                }`}
+              >
+                <CheckSquare size={14} />
+                <span>{isMultiSelectMode ? 'Multi-Select ON' : 'Multi-Select'}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1384,9 +1407,11 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                     {/* Employee Profile Cell (Spans 2 rows with thick bottom & right borders) */}
                     <td
                       rowSpan={2}
-                      className="p-3 sticky left-0 bg-white z-20 border-r-2 border-b-2 border-slate-400 text-left font-medium text-gray-900 shadow-xs align-middle group cursor-pointer"
-                      onClick={() => handleSelectRow(index)}
-                      title="Click to select entire row for this employee"
+                      className={`p-3 sticky left-0 bg-white z-20 border-r-2 border-b-2 border-slate-400 text-left font-medium text-gray-900 shadow-xs align-middle group ${isMultiSelectMode ? 'cursor-pointer' : ''}`}
+                      onClick={() => {
+                        if (isMultiSelectMode) handleSelectRow(index);
+                      }}
+                      title={isMultiSelectMode ? 'Click to select entire row for this employee' : undefined}
                     >
                       <div className="flex items-center justify-between gap-2 min-w-[210px]">
                         <div className="flex items-center gap-3">
@@ -1544,7 +1569,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                         : undefined;
 
                       const cellKey = `${emp.id}:${dateStr}`;
-                      const isMultiSelected = selectedCellKeys.size > 1 && selectedCellKeys.has(cellKey);
+                      const isMultiSelected = (isMultiSelectMode || selectedCellKeys.size > 1) && selectedCellKeys.has(cellKey);
 
                       let selectionStyle = '';
                       if (isMultiSelected) {
@@ -1558,7 +1583,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                           onMouseDown={(e) => handleCellMouseDown(index, d, e)}
                           onMouseEnter={() => handleCellMouseEnter(index, d)}
                           onClick={() => {
-                            if (!isMouseDown) {
+                            if (!isMultiSelectMode) {
                               setEditingCell({
                                 empId: emp.id,
                                 empName: emp.name,
@@ -1634,7 +1659,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                         : undefined;
 
                       const cellKey = `${emp.id}:${dateStr}`;
-                      const isMultiSelected = selectedCellKeys.size > 1 && selectedCellKeys.has(cellKey);
+                      const isMultiSelected = (isMultiSelectMode || selectedCellKeys.size > 1) && selectedCellKeys.has(cellKey);
 
                       let selectionStyle = '';
                       if (isMultiSelected) {
@@ -1648,7 +1673,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                           onMouseDown={(e) => handleCellMouseDown(index, d, e)}
                           onMouseEnter={() => handleCellMouseEnter(index, d)}
                           onClick={() => {
-                            if (!isMouseDown) {
+                            if (!isMultiSelectMode) {
                               setEditingCell({
                                 empId: emp.id,
                                 empName: emp.name,
@@ -1696,7 +1721,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
       </div>
 
       {/* Floating Bulk Attendance Action Bar */}
-      {selectedCellKeys.size > 1 && (
+      {selectedCellKeys.size > (isMultiSelectMode ? 0 : 1) && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 backdrop-blur-md text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-4 animate-in slide-in-from-bottom-4 duration-200">
           <div className="flex items-center gap-2 border-r border-slate-700 pr-4">
             <span className="bg-blue-600 text-white font-extrabold px-2.5 py-0.5 rounded-full text-xs shadow-xs">
