@@ -1330,26 +1330,44 @@ export const StaffPage: React.FC = () => {
                     const fmt = (dt: Date) =>
                       `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
                     const now = new Date();
-                    return [
-                      { label: 'Prev End', val: fmt(new Date(now.getFullYear(), now.getMonth(), 0)) },
-                      { label: '1st', val: fmt(new Date(now.getFullYear(), now.getMonth(), 1)) },
-                      { label: 'Yesterday', val: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) },
-                      { label: 'Today', val: fmt(now) },
-                      { label: 'Month End', val: fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0)) },
-                    ].map((p) => (
-                      <button
-                        key={p.label}
-                        type="button"
-                        onClick={() => setOffboardLeftDate(p.val)}
-                        className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
-                          offboardLeftDate === p.val
-                            ? 'bg-rose-600 text-white border-rose-600'
-                            : 'bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ));
+                    const shiftPrevMonth = () => {
+                      const [y, m] = offboardLeftDate
+                        ? offboardLeftDate.split('-').map(Number)
+                        : [now.getFullYear(), now.getMonth() + 1];
+                      setOffboardLeftDate(fmt(new Date(y || now.getFullYear(), (m || now.getMonth() + 1) - 1, 0)));
+                    };
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          onClick={shiftPrevMonth}
+                          className="px-2 py-1 rounded-md text-[10px] font-bold border bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300 transition-colors cursor-pointer"
+                          title="Step back to previous month end"
+                        >
+                          &larr; Prev Month
+                        </button>
+                        {[
+                          { label: 'Prev End', val: fmt(new Date(now.getFullYear(), now.getMonth(), 0)) },
+                          { label: '1st', val: fmt(new Date(now.getFullYear(), now.getMonth(), 1)) },
+                          { label: 'Yesterday', val: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) },
+                          { label: 'Today', val: fmt(now) },
+                          { label: 'Month End', val: fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0)) },
+                        ].map((p) => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => setOffboardLeftDate(p.val)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                              offboardLeftDate === p.val
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300'
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </>
+                    );
                   })()}
                 </div>
               </div>

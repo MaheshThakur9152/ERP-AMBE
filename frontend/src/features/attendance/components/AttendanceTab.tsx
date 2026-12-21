@@ -102,6 +102,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   const [actionTab, setActionTab] = useState<'edit' | 'status'>('edit');
   const [quickName, setQuickName] = useState<string>('');
   const [quickPhone, setQuickPhone] = useState<string>('');
+  const [quickWeeklyOff, setQuickWeeklyOff] = useState<string>('Sunday');
   const [isSavingQuick, setIsSavingQuick] = useState<boolean>(false);
   const [actionDocs, setActionDocs] = useState<any[]>([]);
   const [uploadingDocType, setUploadingDocType] = useState<string | null>(null);
@@ -911,6 +912,17 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     setActionTab(tab);
     setQuickName(raw.employee_name || raw.name || '');
     setQuickPhone(raw.phone || '');
+    const rawWo = String(raw.weekly_off || raw.weeklyOff || 'Sunday').trim();
+    const woMap: Record<string, string> = {
+      sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday',
+      thu: 'Thursday', fri: 'Friday', sat: 'Saturday',
+    };
+    const woKey = rawWo.toLowerCase();
+    setQuickWeeklyOff(
+      rawWo.includes(',') || woKey === 'none'
+        ? rawWo
+        : woMap[woKey.slice(0, 3)] || rawWo
+    );
     setActionDocs([]);
     setLeftDate(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`);
     setLeftReason('');
@@ -931,13 +943,9 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     const isLocked = Boolean(actionStaff.is_locked) && !isSuperAdmin;
     const origName = String(actionStaff.employee_name || actionStaff.name || '').trim();
     const origPhone = String(actionStaff.phone || '').trim();
-    const payload: Record<string, any> = {};
+    const payload: Record<string, any> = { weekly_off: quickWeeklyOff || 'Sunday' };
     if (!(isLocked && origName)) payload.employee_name = nameVal;
     if (!(isLocked && origPhone)) payload.phone = quickPhone.trim() || null;
-    if (Object.keys(payload).length === 0) {
-      toast.info('Locked fields cannot be modified by Admin');
-      return;
-    }
     setIsSavingQuick(true);
     try {
       const res = await fetchWithRetry(`/api/staff/${actionStaff.id}`, {
@@ -1183,25 +1191,54 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                       />
                     </div>
 
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-bold text-gray-700">Phone Number</label>
-                        {isQuickPhoneLocked && (
-                          <Lock className="w-3 h-3 text-amber-600" aria-label="Locked" />
-                        )}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-bold text-gray-700">Phone Number</label>
+                          {isQuickPhoneLocked && (
+                            <Lock className="w-3 h-3 text-amber-600" aria-label="Locked" />
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          disabled={isQuickPhoneLocked}
+                          value={quickPhone}
+                          onChange={(e) => setQuickPhone(e.target.value)}
+                          placeholder="9876543210"
+                          className={`w-full border rounded-lg px-3 py-2 text-xs font-mono outline-none ${
+                            isQuickPhoneLocked
+                              ? 'bg-slate-100 text-gray-500 border-gray-200 cursor-not-allowed'
+                              : 'bg-white border-gray-300 text-gray-800 focus:border-[#20B2AA]'
+                          }`}
+                        />
                       </div>
-                      <input
-                        type="text"
-                        disabled={isQuickPhoneLocked}
-                        value={quickPhone}
-                        onChange={(e) => setQuickPhone(e.target.value)}
-                        placeholder="9876543210"
-                        className={`w-full border rounded-lg px-3 py-2 text-xs font-mono outline-none ${
-                          isQuickPhoneLocked
-                            ? 'bg-slate-100 text-gray-500 border-gray-200 cursor-not-allowed'
-                            : 'bg-white border-gray-300 text-gray-800 focus:border-[#20B2AA]'
-                        }`}
-                      />
+
+                      <div>
+                        <label className="text-[11px] font-bold text-gray-700 block mb-1">Weekly Off</label>
+                        <select
+                          value={quickWeeklyOff}
+                          onChange={(e) => setQuickWeeklyOff(e.target.value)}
+                          className="w-full border rounded-lg px-2.5 py-2 text-xs font-semibold bg-white border-gray-300 text-gray-800 outline-none focus:border-[#20B2AA]"
+                        >
+                          <option value="Sunday">Sunday</option>
+                          <option value="Monday">Monday</option>
+                          <option value="Tuesday">Tuesday</option>
+                          <option value="Wednesday">Wednesday</option>
+                          <option value="Thursday">Thursday</option>
+                          <option value="Friday">Friday</option>
+                          <option value="Saturday">Saturday</option>
+                          <option value="Saturday, Sunday">Saturday, Sunday</option>
+                          <option value="Friday, Saturday">Friday, Saturday</option>
+                          <option value="Sunday, Monday">Sunday, Monday</option>
+                          <option value="None">None</option>
+                          {quickWeeklyOff && ![
+                            'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
+                            'Saturday, Sunday', 'Friday, Saturday', 'Sunday, Monday', 'None',
+                          ].includes(quickWeeklyOff) && (
+                            <option value={quickWeeklyOff}>{quickWeeklyOff}</option>
+                          )}
+                        </select>
+                      </div>
                     </div>
                   </div>
 
@@ -1302,7 +1339,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                     </button>
                     <button
                       type="submit"
-                      disabled={isSavingQuick || (isQuickNameLocked && isQuickPhoneLocked)}
+                      disabled={isSavingQuick}
                       className="px-4 py-2 rounded-lg bg-[#20B2AA] hover:bg-[#1ca19a] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       {isSavingQuick && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1347,26 +1384,42 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                         const fmt = (dt: Date) =>
                           `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
                         const now = new Date();
-                        return [
-                          { label: 'Prev End', val: fmt(new Date(selectedYear, selectedMonth - 1, 0)) },
-                          { label: '1st', val: fmt(new Date(selectedYear, selectedMonth - 1, 1)) },
-                          { label: 'Yesterday', val: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) },
-                          { label: 'Today', val: fmt(now) },
-                          { label: 'Month End', val: fmt(new Date(selectedYear, selectedMonth, 0)) },
-                        ].map((p) => (
-                          <button
-                            key={p.label}
-                            type="button"
-                            onClick={() => setLeftDate(p.val)}
-                            className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
-                              leftDate === p.val
-                                ? 'bg-rose-600 text-white border-rose-600'
-                                : 'bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300'
-                            }`}
-                          >
-                            {p.label}
-                          </button>
-                        ));
+                        const shiftPrevMonth = () => {
+                          const [y, m] = leftDate ? leftDate.split('-').map(Number) : [selectedYear, selectedMonth];
+                          setLeftDate(fmt(new Date(y || selectedYear, (m || selectedMonth) - 1, 0)));
+                        };
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              onClick={shiftPrevMonth}
+                              className="px-2 py-1 rounded-md text-[10px] font-bold border bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300 transition-colors cursor-pointer"
+                              title="Step back to previous month end"
+                            >
+                              &larr; Prev Month
+                            </button>
+                            {[
+                              { label: 'Prev End', val: fmt(new Date(selectedYear, selectedMonth - 1, 0)) },
+                              { label: '1st', val: fmt(new Date(selectedYear, selectedMonth - 1, 1)) },
+                              { label: 'Yesterday', val: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) },
+                              { label: 'Today', val: fmt(now) },
+                              { label: 'Month End', val: fmt(new Date(selectedYear, selectedMonth, 0)) },
+                            ].map((p) => (
+                              <button
+                                key={p.label}
+                                type="button"
+                                onClick={() => setLeftDate(p.val)}
+                                className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                  leftDate === p.val
+                                    ? 'bg-rose-600 text-white border-rose-600'
+                                    : 'bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300'
+                                }`}
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </>
+                        );
                       })()}
                     </div>
                   </div>
