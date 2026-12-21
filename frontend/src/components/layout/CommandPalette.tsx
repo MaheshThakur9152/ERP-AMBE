@@ -34,9 +34,9 @@ import {
   CommandShortcut,
 } from '@/components/ui/command';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { useSidebar } from './SidebarContext';
 
 export const OPEN_COMMAND_PALETTE_EVENT = 'ambe:open-command-palette';
-export const TOGGLE_SIDEBAR_EVENT = 'ambe:toggle-sidebar';
 
 interface NavEntry {
   label: string;
@@ -85,6 +85,7 @@ export const CommandPalette: React.FC = () => {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const { isSuperAdmin, signOut } = useAuth();
+  const { toggleSidebar } = useSidebar();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -143,12 +144,11 @@ export const CommandPalette: React.FC = () => {
         <CommandGroup heading="Quick Actions">
           <CommandItem
             value="Toggle Sidebar Collapse Expand Menu"
-            onSelect={() =>
-              runAction(() => window.dispatchEvent(new Event(TOGGLE_SIDEBAR_EVENT)))
-            }
+            onSelect={() => runAction(() => toggleSidebar())}
           >
             <PanelLeft className="text-slate-500" />
             <span>Toggle Sidebar</span>
+            <CommandShortcut>Ctrl+B</CommandShortcut>
           </CommandItem>
           <CommandItem
             value="Sign Out Logout Exit"
