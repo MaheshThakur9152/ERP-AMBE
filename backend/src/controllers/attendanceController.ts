@@ -158,6 +158,14 @@ export class AttendanceController {
             continue;
           }
 
+          if (status === null || status === undefined || status === '') {
+            await client.query(
+              'DELETE FROM public.attendance_records WHERE staff_id = $1 AND record_date = $2;',
+              [staff_id, record_date]
+            );
+            continue;
+          }
+
           const query = `
             INSERT INTO public.attendance_records (
               staff_id, site_id, record_date, shift_type, status,

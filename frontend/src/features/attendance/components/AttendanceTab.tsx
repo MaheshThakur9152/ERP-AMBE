@@ -127,9 +127,69 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
 
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
-  // Multi-select state
+  // Multi-select & undo state
   const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
   const [selectedCellKeys, setSelectedCellKeys] = useState<Set<string>>(new Set());
+  const undoStackRef = useRef<
+    Array<Array<{ empId: string; date: string; siteId: string | null; prev: AttendanceRecord | null }>>
+  >([]);
+
+  const pushUndo = (
+    entry: Array<{ empId: string; date: string; siteId: string | null; prev: AttendanceRecord | null }>
+  ) => {
+    if (entry.length === 0) return;
+    undoStackRef.current.push(entry);
+    if (undoStackRef.current.length > 50) undoStackRef.current.shift();
+  };
+
+  const handleUndo = () => {
+    const entry = undoStackRef.current.pop();
+    if (!entry || entry.length === 0) return;
+
+    const affectedKeys = new Set(entry.map((item) => `${item.empId}:${item.date}`));
+    setAttendanceRecords((prev) => {
+      const next = prev.filter((r) => !affectedKeys.has(`${r.employeeId}:${r.date}`));
+      for (const item of entry) {
+        if (item.prev) next.push(item.prev);
+      }
+      return next;
+    });
+
+    const payload = entry.map((item) =>
+      item.prev
+        ? {
+            staff_id: item.empId,
+            site_id: item.siteId,
+            record_date: item.date,
+            shift_type: item.prev.overtimeStatus === 'P' || item.prev.status === 'WOP' ? 'overtime' : 'regular',
+            status: item.prev.status,
+            in_time: item.prev.inTime || null,
+            out_time: item.prev.outTime || null,
+            duration_hours: item.prev.durationHours || 0,
+            duration: item.prev.duration || null,
+          }
+        : {
+            staff_id: item.empId,
+            site_id: item.siteId,
+            record_date: item.date,
+            status: null,
+          }
+    );
+
+    fetchWithRetry('/api/attendance/records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        toast.info(`Undid ${entry.length} change${entry.length > 1 ? 's' : ''}`);
+      })
+      .catch((err) => {
+        console.warn('⚠️ Error undoing attendance:', err);
+        toast.error('Undo failed to sync with server');
+      });
+  };
   const [anchorCell, setAnchorCell] = useState<{ empIdx: number; day: number } | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ empIdx: number; day: number } | null>(null);
   const [isMouseDown, setIsMouseDown] = useState<boolean>(false);
@@ -245,6 +305,9 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     }
 
     const existingRec = editingCell.currentRecord;
+    const prevRec = attendanceByEmployee.get(empId)?.get(date) || null;
+    const siteId = selectedSiteFilter === 'all' ? (emp?.siteId || null) : selectedSiteFilter;
+    pushUndo([{ empId, date, siteId, prev: prevRec ? { ...prevRec } : null }]);
 
     setAttendanceRecords((prev) => {
       const filtered = prev.filter((r) => !(r.employeeId === empId && r.date === date));
@@ -383,6 +446,12 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
         return;
       }
 
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+
       if (filteredEmployees.length === 0) return;
 
       const isArrowKey = [
@@ -462,6 +531,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     const keysArray = Array.from(selectedCellKeys);
 
     const newRecordsToUpsert: any[] = [];
+    const undoEntry: Array<{ empId: string; date: string; siteId: string | null; prev: AttendanceRecord | null }> = [];
     let updatedAttendanceRecords = [...attendanceRecords];
 
     for (const key of keysArray) {
@@ -487,6 +557,8 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
         (r) => r.employeeId === empId && r.date === dateStr
       );
       const existingRec = existingIdx >= 0 ? updatedAttendanceRecords[existingIdx] : undefined;
+      const siteId = selectedSiteFilter === 'all' ? (emp.siteId || null) : selectedSiteFilter;
+      undoEntry.push({ empId, date: dateStr, siteId, prev: existingRec ? { ...existingRec } : null });
 
       if (existingIdx >= 0) {
         updatedAttendanceRecords.splice(existingIdx, 1);
@@ -511,7 +583,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
 
         newRecordsToUpsert.push({
           staff_id: empId,
-          site_id: selectedSiteFilter === 'all' ? (emp.siteId || null) : selectedSiteFilter,
+          site_id: siteId,
           record_date: dateStr,
           shift_type: overtimeVal ? 'overtime' : 'regular',
           status: targetStatus,
@@ -520,9 +592,17 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
           duration_hours: existingRec?.durationHours || 0,
           duration: existingRec?.duration || null,
         });
+      } else if (existingRec) {
+        newRecordsToUpsert.push({
+          staff_id: empId,
+          site_id: siteId,
+          record_date: dateStr,
+          status: null,
+        });
       }
     }
 
+    pushUndo(undoEntry);
     setAttendanceRecords(updatedAttendanceRecords);
 
     try {
@@ -537,6 +617,10 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
       console.warn('⚠️ Could not save bulk attendance:', err);
     }
   };
+
+  useEffect(() => {
+    undoStackRef.current = [];
+  }, [selectedSiteFilter, selectedMonth, selectedYear]);
 
   // True relational fetch sequence: sites -> staff -> attendance_records
   useEffect(() => {
