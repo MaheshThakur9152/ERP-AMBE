@@ -893,7 +893,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
                     onChange={(e) => {
                       const sId = e.target.value;
                       const sObj = availableSites.find((s) => s.id === sId);
-                      const sName = sObj?.site_name || '';
+                      const sName = sObj?.site_name || sObj?.name || '';
                       setFormData({ ...formData, site_id: sId, siteName: sName, rate_card_id: '' });
                       fetchRateCardsForSite(sId, sName);
                     }}
@@ -906,7 +906,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
                     <option value="">Select a Site...</option>
                     {availableSites.map((site) => (
                       <option key={site.id} value={site.id}>
-                        {site.code_name || site.site_name}
+                        {site.code_name || site.codeName || site.site_name || site.name}
                       </option>
                     ))}
                   </select>

@@ -65,9 +65,26 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   const [employees, setEmployees] = useState<EmployeeAttendanceData[]>(initialEmployees);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(initialRecords);
   const [siteList, setSiteList] = useState<SiteItem[]>(sites);
-  const [selectedMonth, setSelectedMonth] = useState<number>(8); // Aug
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [selectedSiteFilter, setSelectedSiteFilter] = useState<string>('all');
+  const [selectedMonth, setSelectedMonth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('attendance_filter_month'));
+    return saved >= 1 && saved <= 12 ? saved : new Date().getMonth() + 1;
+  });
+  const [selectedYear, setSelectedYear] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('attendance_filter_year'));
+    return saved >= 2000 && saved <= 2100 ? saved : new Date().getFullYear();
+  });
+  const [selectedSiteFilter, setSelectedSiteFilter] = useState<string>(() => {
+    return localStorage.getItem('attendance_filter_site') || 'all';
+  });
+  const hasSavedSiteRef = useRef<boolean>(localStorage.getItem('attendance_filter_site') !== null);
+
+  useEffect(() => {
+    localStorage.setItem('attendance_filter_month', String(selectedMonth));
+    localStorage.setItem('attendance_filter_year', String(selectedYear));
+    if (hasSavedSiteRef.current) {
+      localStorage.setItem('attendance_filter_site', selectedSiteFilter);
+    }
+  }, [selectedMonth, selectedYear, selectedSiteFilter]);
   const [searchTerm] = useState<string>('');
 
   const [showAddStaffModal, setShowAddStaffModal] = useState<boolean>(false);
@@ -541,8 +558,16 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
             }));
             if (isMounted) {
               setSiteList(mappedSites);
-              if (selectedSiteFilter === 'all' && mappedSites.length > 0) {
-                setSelectedSiteFilter(mappedSites[0].id);
+              if (mappedSites.length > 0) {
+                if (!hasSavedSiteRef.current) {
+                  hasSavedSiteRef.current = true;
+                  setSelectedSiteFilter(mappedSites[0].id);
+                } else if (
+                  selectedSiteFilter !== 'all' &&
+                  !mappedSites.some((s) => s.id === selectedSiteFilter)
+                ) {
+                  setSelectedSiteFilter(mappedSites[0].id);
+                }
               }
             }
           }
@@ -1038,7 +1063,10 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
               <Filter size={14} className="text-gray-400 mr-2" />
               <select
                 value={selectedSiteFilter}
-                onChange={(e) => setSelectedSiteFilter(e.target.value)}
+                onChange={(e) => {
+                  hasSavedSiteRef.current = true;
+                  setSelectedSiteFilter(e.target.value);
+                }}
                 className="bg-transparent outline-none cursor-pointer font-semibold max-w-[180px] truncate"
               >
                 <option value="all">All Sites</option>
