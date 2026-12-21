@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   CalendarDays,
   Filter,
@@ -134,6 +135,9 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     message?: string;
   }>({ isOpen: false });
 
+  useEscapeKey(Boolean(actionStaff), () => setActionStaff(null));
+  useEscapeKey(googleAuthModal.isOpen, () => setGoogleAuthModal({ isOpen: false }));
+
   // Modals & Controls
   const [showAutoInvoiceDropdown, setShowAutoInvoiceDropdown] = useState<boolean>(false);
   const [editingCell, setEditingCell] = useState<{
@@ -142,6 +146,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     date: string;
     currentRecord?: AttendanceRecord;
   } | null>(null);
+  useEscapeKey(Boolean(editingCell), () => setEditingCell(null));
 
   const tableContainerRef = useRef<HTMLDivElement>(null);
 

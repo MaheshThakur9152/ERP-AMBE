@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   X,
   User,
@@ -312,6 +313,8 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       }
     }
   }, [isOpen, mode, existingStaff, defaultSiteId]);
+
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 

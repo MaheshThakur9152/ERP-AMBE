@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   FileCode,
   Paperclip,
@@ -120,6 +121,8 @@ export const EntityPreviewModal: React.FC<EntityPreviewModalProps> = ({
   mode: propMode,
 }) => {
   const [isDocViewerOpen, setIsDocViewerOpen] = useState(false);
+
+  useEscapeKey(isOpen && Boolean(entityData), onClose);
 
   if (!isOpen || !entityData) return null;
 

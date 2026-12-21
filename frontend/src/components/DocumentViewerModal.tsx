@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { X, ExternalLink, Loader2, AlertCircle, FileText, RefreshCw, Trash2 } from 'lucide-react';
 import { fetchWithRetry, getApiUrl } from '@/lib/apiClient';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 
 export interface DocumentViewerModalProps {
   isOpen: boolean;
@@ -185,15 +186,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 

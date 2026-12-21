@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   Wallet,
   Calendar,
@@ -46,6 +47,7 @@ export const AdvancesHub: React.FC = () => {
 
   // Edit Ledger Modal State
   const [activeRecord, setActiveRecord] = useState<any | null>(null);
+  useEscapeKey(Boolean(activeRecord), () => setActiveRecord(null));
   const [advAmt, setAdvAmt] = useState<number>(0);
   const [advDate, setAdvDate] = useState<string>('');
   const [shirt, setShirt] = useState<number>(0);

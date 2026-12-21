@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   Printer,
   Calendar,
@@ -107,6 +108,7 @@ export const PayslipHub: React.FC = () => {
 
   // Edit Payslip Modal State
   const [activeEditPayslipRecord, setActiveEditPayslipRecord] = useState<any | null>(null);
+  useEscapeKey(Boolean(activeEditPayslipRecord), () => setActiveEditPayslipRecord(null));
 
   // Employee details fields
   const [editEmpName, setEditEmpName] = useState<string>('');

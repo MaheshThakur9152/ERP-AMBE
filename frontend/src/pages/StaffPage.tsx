@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getApiUrl, fetchWithRetry } from '@/lib/apiClient';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   Users,
   Search,
@@ -302,22 +303,10 @@ export const StaffPage: React.FC = () => {
     }
   }, [isDocFilterOpen]);
 
-  // Global Escape keydown listener for modals
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (activeDocPreview) {
-          setActiveDocPreview(null);
-        } else if (isViewerOpen) {
-          setIsViewerOpen(false);
-        } else if (staffModalOpen) {
-          setStaffModalOpen(false);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeDocPreview, isViewerOpen, staffModalOpen]);
+  // Register modals on the global LIFO Escape stack (nested modals close topmost-first)
+  useEscapeKey(Boolean(staffModalOpen), () => setStaffModalOpen(false));
+  useEscapeKey(Boolean(isViewerOpen), () => setIsViewerOpen(false));
+  useEscapeKey(Boolean(activeDocPreview), () => setActiveDocPreview(null));
 
   const handleUploadDocumentForStaff = async (
     staff: StaffMember,

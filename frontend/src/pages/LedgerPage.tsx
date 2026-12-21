@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   ArrowLeft, ArrowUpDown, Check, ChevronDown, ChevronRight, Download, Eye, FileSpreadsheet,
   Loader2, Pencil, Plus, Printer, Search, Trash2, Upload, X,
@@ -426,6 +427,7 @@ const SiteLedger: React.FC<{
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ id: string; type: string; url: string; fileName: string; title: string } | null>(null);
   const [templatePreview, setTemplatePreview] = useState<InvoiceData | null>(null);
+  useEscapeKey(Boolean(templatePreview), () => setTemplatePreview(null));
   const [editingOpening, setEditingOpening] = useState<string | null>(null);
   const [tab, setTab] = useState<'current' | 'legacy'>('current');
   const [loading, setLoading] = useState(true);
@@ -912,6 +914,7 @@ const PaymentModal: React.FC<{ row: LedgerRow; payment?: Payment; onClose: () =>
     remark: payment?.remark || '',
   });
   const [saving, setSaving] = useState(false);
+  useEscapeKey(true, onClose);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
 
   const amount = Number(form.amount) || 0;

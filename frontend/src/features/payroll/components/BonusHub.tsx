@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   Gift,
   Calendar,
@@ -93,6 +94,7 @@ export const BonusHub: React.FC = () => {
 
   // Record Payout Modal State
   const [payoutModalStaff, setPayoutModalStaff] = useState<BonusRecord | null>(null);
+  useEscapeKey(Boolean(payoutModalStaff), () => setPayoutModalStaff(null));
   const [payoutAmount, setPayoutAmount] = useState<number | ''>('');
   const [payoutDate, setPayoutDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [payoutRemark, setPayoutRemark] = useState<string>('');

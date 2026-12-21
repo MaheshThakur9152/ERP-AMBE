@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sidebar } from './Sidebar';
+import { CommandPalette } from './CommandPalette';
 import { Outlet } from 'react-router-dom';
 
 export const DashboardLayout: React.FC = () => {
@@ -11,6 +12,7 @@ export const DashboardLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+      <CommandPalette />
     </div>
   );
 };

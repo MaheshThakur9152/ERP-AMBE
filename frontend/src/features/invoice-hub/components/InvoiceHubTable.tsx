@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getApiUrl, fetchWithRetry } from '@/lib/apiClient';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { InvoiceRecord } from '../types';
 import { fetchInvoicesApi, deleteInvoiceApi, cancelInvoiceApi, createInvoiceApi, updateInvoiceApi, convertToTaxInvoiceApi } from '../api/invoiceApi';
 import { lockInvoiceApi } from '@/features/auth/api/authApi';
@@ -339,6 +340,11 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
   const [isAttachmentDragging, setIsAttachmentDragging] = useState(false);
   const [isSubmittingAttachment, setIsSubmittingAttachment] = useState(false);
   const attachmentModalFileInputRef = React.useRef<HTMLInputElement>(null);
+
+  useEscapeKey(isPreviewModalOpen && Boolean(previewInvoice), () => setIsPreviewModalOpen(false));
+  useEscapeKey(isEditModalOpen, () => setIsEditModalOpen(false));
+  useEscapeKey(isLegacyModalOpen, () => setIsLegacyModalOpen(false));
+  useEscapeKey(Boolean(attachmentModalInvoice), () => setAttachmentModalInvoice(null));
 
   useEffect(() => {
     if (!attachmentModalFile) {

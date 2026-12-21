@@ -23,8 +23,10 @@ import {
   Briefcase,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { OPEN_COMMAND_PALETTE_EVENT, TOGGLE_SIDEBAR_EVENT } from './CommandPalette';
 
 export const Sidebar: React.FC = () => {
   const { signOut, isSuperAdmin, user } = useAuth();
@@ -51,6 +53,12 @@ export const Sidebar: React.FC = () => {
       return next;
     });
   };
+
+  useEffect(() => {
+    const handleToggleSidebar = () => toggleCollapse();
+    window.addEventListener(TOGGLE_SIDEBAR_EVENT, handleToggleSidebar);
+    return () => window.removeEventListener(TOGGLE_SIDEBAR_EVENT, handleToggleSidebar);
+  }, []);
 
   const roleLabel = isSuperAdmin ? 'SUPERADMIN' : 'ADMIN';
   const displayEmail = user?.email || (isSuperAdmin ? 'superadmin@facility.com' : 'admin@facility.com');
@@ -112,9 +120,39 @@ export const Sidebar: React.FC = () => {
                 </span>
               )}
             </div>
+
+            {/* Universal Quick Search Trigger (Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/20 hover:bg-black/35 border border-white/10 text-gray-300 hover:text-white text-xs transition-colors cursor-pointer"
+              title="Quick Search (Ctrl+K)"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Search size={13} className="shrink-0 text-teal-300" />
+                <span className="truncate">Quick Search...</span>
+              </span>
+              <kbd className="font-mono text-[10px] bg-white/10 px-1.5 py-0.5 rounded text-gray-200 border border-white/10 shrink-0">
+                Ctrl K
+              </kbd>
+            </button>
           </>
         )}
       </div>
+
+      {collapsed && (
+        <div className="px-2.5 pt-2.5 flex justify-center">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
+            className="w-10 h-10 rounded-lg bg-black/20 hover:bg-black/35 border border-white/10 text-teal-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            title="Quick Search (Ctrl+K)"
+            aria-label="Quick Search (Ctrl+K)"
+          >
+            <Search size={16} />
+          </button>
+        </div>
+      )}
 
       {/* Nav Menu Items */}
       <nav className="flex-1 p-2.5 space-y-1.5 overflow-y-auto overflow-x-hidden sidebar-nav text-sm">

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { siteSchema, SiteFormData, Site } from '../types';
@@ -24,6 +25,7 @@ export const SiteFormSheet: React.FC<SiteFormSheetProps> = ({
   editingSite,
 }) => {
   const { isSuperAdmin } = useAuth();
+  useEscapeKey(isOpen, onClose);
   const [companies, setCompanies] = useState<CompanyProfile[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [isLoadingCompanies, setIsLoadingCompanies] = useState<boolean>(false);

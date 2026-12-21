@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { Site } from '../types';
 import { fetchSitesApi, uploadSiteDocumentApi } from '../api/siteApi';
 import { toast } from '@/components/ui/toast';
@@ -91,6 +92,8 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
       }
     }
   }, [isOpen, initialSiteId, initialDocumentType, propSites]);
+
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 

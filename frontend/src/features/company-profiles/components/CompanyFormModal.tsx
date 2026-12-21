@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -92,6 +93,7 @@ export function extractAddressParts(
 }
 
 export const CompanyFormModal: React.FC<Props> = ({ isOpen, onClose, onSave, initialData }) => {
+  useEscapeKey(isOpen, onClose);
   const {
     register,
     control,

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   X,
   Plus,
@@ -688,6 +689,8 @@ export const RateCardManager: React.FC<RateCardManagerProps> = ({
       setSavingRoster(false);
     }
   };
+
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 

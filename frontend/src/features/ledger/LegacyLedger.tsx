@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { fetchWithRetry } from '@/lib/apiClient';
 import { toast } from '@/components/ui/toast';
@@ -35,6 +36,7 @@ interface SiteOpt {
 }
 
 export const LegacyUploadModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ onClose, onDone }) => {
+  useEscapeKey(true, onClose);
   const [file, setFile] = useState<File | null>(null);
   const [tabs, setTabs] = useState<PreviewTab[] | null>(null);
   const [sites, setSites] = useState<SiteOpt[]>([]);
@@ -186,6 +188,7 @@ interface LegacyRow {
 export const LegacyTab: React.FC<{ siteId: string; onChanged: () => void }> = ({ siteId, onChanged }) => {
   const [rows, setRows] = useState<LegacyRow[] | null>(null);
   const [payFor, setPayFor] = useState<LegacyRow | null>(null);
+  useEscapeKey(Boolean(payFor), () => setPayFor(null));
   const [form, setForm] = useState({ paid_date: new Date().toISOString().slice(0, 10), amount: '', tds_amount: '0', mode: 'NEFT', ref_no: '', remark: '' });
 
   const load = useCallback(() => {

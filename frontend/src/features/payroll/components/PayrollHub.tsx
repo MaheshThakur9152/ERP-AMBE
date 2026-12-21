@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { getApiUrl, fetchWithRetry } from '@/lib/apiClient';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   DollarSign,
   Download,
@@ -105,6 +106,9 @@ export const PayrollHub: React.FC = () => {
   const [activePtRow, setActivePtRow] = useState<EmployeePayrollRow | null>(null);
   const [manualPtVal, setManualPtVal] = useState<number>(0);
   const [manualPtReasonVal, setManualPtReasonVal] = useState<string>('');
+
+  useEscapeKey(Boolean(activeAdvanceRow), () => setActiveAdvanceRow(null));
+  useEscapeKey(Boolean(activePtRow), () => setActivePtRow(null));
 
   // Save filters to local storage so they survive page refreshes
   useEffect(() => {

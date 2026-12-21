@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import {
   MapPin,
   Calendar,
@@ -87,6 +88,7 @@ export const DeploymentsHub: React.FC = () => {
     existingDeployment?: DeploymentRecord;
     selectedRateCardId: string;
   } | null>(null);
+  useEscapeKey(Boolean(activeModal), () => setActiveModal(null));
 
   // Sync filters to localStorage
   useEffect(() => {

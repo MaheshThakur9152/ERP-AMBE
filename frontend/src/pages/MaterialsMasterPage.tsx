@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { Material } from '@/features/materials/types';
 import {
   fetchMaterialsApi,
@@ -17,6 +18,7 @@ export const MaterialsMasterPage: React.FC = () => {
 
   // Modal / Form state
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
   const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
