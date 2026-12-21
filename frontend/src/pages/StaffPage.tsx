@@ -1325,6 +1325,33 @@ export const StaffPage: React.FC = () => {
                   onChange={(e) => setOffboardLeftDate(e.target.value)}
                   className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-medium text-gray-800 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 outline-none"
                 />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {(() => {
+                    const fmt = (dt: Date) =>
+                      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                    const now = new Date();
+                    return [
+                      { label: 'Prev End', val: fmt(new Date(now.getFullYear(), now.getMonth(), 0)) },
+                      { label: '1st', val: fmt(new Date(now.getFullYear(), now.getMonth(), 1)) },
+                      { label: 'Yesterday', val: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) },
+                      { label: 'Today', val: fmt(now) },
+                      { label: 'Month End', val: fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0)) },
+                    ].map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => setOffboardLeftDate(p.val)}
+                        className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                          offboardLeftDate === p.val
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ));
+                  })()}
+                </div>
               </div>
 
               <div>

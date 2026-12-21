@@ -13,6 +13,17 @@ export const getWeeklyOffDayNum = (wOffStr: string = ''): number => {
   return -1;
 };
 
+const DAY_PREFIXES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+export const isWeeklyOffDate = (weeklyOff: string | undefined, date: Date): boolean => {
+  const clean = (weeklyOff || '').trim().toLowerCase();
+  if (!clean || clean === 'none') return false;
+  return clean
+    .split(/[,/&]+/)
+    .map((s) => s.trim().slice(0, 3))
+    .includes(DAY_PREFIXES[date.getDay()]);
+};
+
 export function getDaysInMonth(year: number, month: number | string): number {
   let mIndex = 7; // August default
   if (typeof month === 'number') {

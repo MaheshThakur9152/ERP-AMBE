@@ -983,12 +983,12 @@ export class GoogleAttendanceSheetService {
       const offDays = (emp.weekly_off || 'Sunday')
         .toLowerCase()
         .split(/[,/&]+/)
-        .map((s: string) => s.trim());
+        .map((s: string) => s.trim().slice(0, 3));
 
       const isWeeklyOffForDay = (d: number): boolean => {
         if (!emp.weekly_off || emp.weekly_off === 'None') return false;
         const dt = new Date(yearNum, monthNum - 1, d);
-        const dayName = DAY_NAMES[dt.getDay()].toLowerCase();
+        const dayName = DAY_NAMES[dt.getDay()].toLowerCase().slice(0, 3);
         return offDays.includes(dayName);
       };
 

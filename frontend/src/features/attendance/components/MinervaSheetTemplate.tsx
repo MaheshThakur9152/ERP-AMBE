@@ -1,5 +1,6 @@
 import React from 'react';
 import { EmployeeAttendanceData, AttendanceRecord } from '../types/attendance';
+import { isWeeklyOffDate } from '../utils/attendanceMapper';
 
 export interface MinervaSheetTemplateProps {
   month: number | string;
@@ -43,7 +44,6 @@ export const MinervaSheetTemplate: React.FC<MinervaSheetTemplateProps> = ({
     return map;
   }, [employees]);
 
-  const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
   let grandPresent = 0;
   let grandWO = 0;
@@ -127,18 +127,9 @@ export const MinervaSheetTemplate: React.FC<MinervaSheetTemplateProps> = ({
               let empWO = 0;
               let empWoExtra = 0;
 
-              const offDays = (emp.weeklyOff || '')
-                .toLowerCase()
-                .split(/[,/&]+/)
-                .map((s) => s.trim());
-
               for (let d = 1; d <= daysInMonth; d++) {
                 const dateStr = `${year}-${monthNum.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}`;
-                const dayDate = new Date(Number(year), monthNum - 1, d);
-                const dayName = DAY_NAMES[dayDate.getDay()];
-                const isWeeklyOff = Boolean(
-                  emp.weeklyOff && emp.weeklyOff !== 'None' && offDays.includes(dayName.toLowerCase())
-                );
+                const isWeeklyOff = isWeeklyOffDate(emp.weeklyOff, new Date(Number(year), monthNum - 1, d));
 
                 const rec = attendanceByEmployee.get(emp.id)?.get(dateStr);
                 const st = (rec?.status || '').toUpperCase().trim();

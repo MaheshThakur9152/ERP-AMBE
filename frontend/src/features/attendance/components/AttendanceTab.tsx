@@ -22,6 +22,8 @@ import {
   UserX,
   UserCheck,
   Pencil,
+  Upload,
+  Lock,
 } from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import {
@@ -31,11 +33,13 @@ import {
 } from '../types/attendance';
 import { AttendanceTemplate } from '@/features/invoices/components/AttendanceTemplate';
 import { MinervaSheetTemplate } from './MinervaSheetTemplate';
-import { mapDbToAttendanceTemplate, getWeeklyOffDayNum } from '../utils/attendanceMapper';
+import { mapDbToAttendanceTemplate, isWeeklyOffDate } from '../utils/attendanceMapper';
 import { fetchWithRetry } from '@/lib/apiClient';
 import { pdfService } from '@/services/pdfService';
 import { AddStaffModal } from './AddStaffModal';
-import { StaffFormModal } from '@/features/staff/components/StaffFormModal';
+import { StaffFormModal, isMatchingDocType } from '@/features/staff/components/StaffFormModal';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { DocumentViewerModal } from '@/components/DocumentViewerModal';
 
 interface SiteItem {
   id: string;
@@ -63,6 +67,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   onEditDeductions,
 }) => {
   const navigate = useNavigate();
+  const { isSuperAdmin } = useAuth();
   const [employees, setEmployees] = useState<EmployeeAttendanceData[]>(initialEmployees);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(initialRecords);
   const [siteList, setSiteList] = useState<SiteItem[]>(sites);
@@ -91,9 +96,21 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   const [showAddStaffModal, setShowAddStaffModal] = useState<boolean>(false);
   const [refreshKey, setRefreshKey] = useState<number>(0);
 
-  // Staff actions modal (opened from avatar): edit details / deactivate from a left date
+  // Staff actions modal (avatar -> Status tab, employee name -> Edit & Docs tab)
   const rawStaffByIdRef = useRef<Map<string, any>>(new Map());
   const [actionStaff, setActionStaff] = useState<any | null>(null);
+  const [actionTab, setActionTab] = useState<'edit' | 'status'>('edit');
+  const [quickName, setQuickName] = useState<string>('');
+  const [quickPhone, setQuickPhone] = useState<string>('');
+  const [isSavingQuick, setIsSavingQuick] = useState<boolean>(false);
+  const [actionDocs, setActionDocs] = useState<any[]>([]);
+  const [uploadingDocType, setUploadingDocType] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{
+    id: string;
+    fileName: string;
+    title: string;
+    url?: string;
+  } | null>(null);
   const [editStaff, setEditStaff] = useState<any | null>(null);
   const [leftDate, setLeftDate] = useState<string>('');
   const [leftReason, setLeftReason] = useState<string>('');
@@ -232,22 +249,12 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     let totalWorkedOnWo = 0;
     let totalWorkingScore = 0;
 
-    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
     for (const emp of filteredEmployees) {
       const empAttendance = attendanceByEmployee.get(emp.id);
-      const empWeeklyOff = emp.weeklyOff?.trim();
 
       for (let d = 1; d <= daysInMonth; d++) {
         const dateStr = `${selectedYear}-${selectedMonth.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}`;
-        const dayDate = new Date(selectedYear, selectedMonth - 1, d);
-        const dayName = DAY_NAMES[dayDate.getDay()];
-        const offDays = (empWeeklyOff || '').toLowerCase().split(/[,/&]+/).map((s: string) => s.trim());
-        const isWeeklyOff = Boolean(
-          empWeeklyOff &&
-          empWeeklyOff !== 'None' &&
-          offDays.includes(dayName.toLowerCase())
-        );
+        const isWeeklyOff = isWeeklyOffDate(emp.weeklyOff, new Date(selectedYear, selectedMonth - 1, d));
 
         const record = empAttendance?.get(dateStr);
         const status = record?.status;
@@ -290,11 +297,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     const emp = employees.find((e) => e.id === empId);
 
     const [rYear, rMonth, rDay] = date.split('-').map(Number);
-    const dateObj = new Date(rYear, rMonth - 1, rDay);
-    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const dayName = DAY_NAMES[dateObj.getDay()];
-    const offDays = (emp?.weeklyOff || '').toLowerCase().split(/[,/&]+/).map((s: string) => s.trim());
-    const isWeeklyOffDay = Boolean(emp?.weeklyOff && emp.weeklyOff !== 'None' && offDays.includes(dayName.toLowerCase()));
+    const isWeeklyOffDay = isWeeklyOffDate(emp?.weeklyOff, new Date(rYear, rMonth - 1, rDay));
 
     let targetStatus = status;
     let overtimeVal: string | undefined = undefined;
@@ -527,7 +530,6 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   const handleBulkSaveStatus = (status: AttendanceStatus | null) => {
     if (selectedCellKeys.size === 0) return;
 
-    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const keysArray = Array.from(selectedCellKeys);
 
     const newRecordsToUpsert: any[] = [];
@@ -540,10 +542,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
       if (!emp) continue;
 
       const [rYear, rMonth, rDay] = dateStr.split('-').map(Number);
-      const dateObj = new Date(rYear, rMonth - 1, rDay);
-      const dayName = DAY_NAMES[dateObj.getDay()];
-      const offDays = (emp.weeklyOff || '').toLowerCase().split(/[,/&]+/).map((s: string) => s.trim());
-      const isWeeklyOffDay = Boolean(emp.weeklyOff && emp.weeklyOff !== 'None' && offDays.includes(dayName.toLowerCase()));
+      const isWeeklyOffDay = isWeeklyOffDate(emp.weeklyOff, new Date(rYear, rMonth - 1, rDay));
 
       let targetStatus = status;
       let overtimeVal: string | undefined = undefined;
@@ -904,13 +903,116 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     }, 150);
   };
 
-  const openStaffActions = (empId: string) => {
+  const openStaffActions = (empId: string, tab: 'edit' | 'status' = 'status') => {
     const raw = rawStaffByIdRef.current.get(empId);
     if (!raw) return;
     const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
     setActionStaff(raw);
+    setActionTab(tab);
+    setQuickName(raw.employee_name || raw.name || '');
+    setQuickPhone(raw.phone || '');
+    setActionDocs([]);
     setLeftDate(`${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`);
     setLeftReason('');
+    fetchWithRetry(`/api/documents/employee?staff_id=${encodeURIComponent(raw.id)}`, { skipErrorToast: true })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => setActionDocs(json?.data || []))
+      .catch(() => setActionDocs([]));
+  };
+
+  const handleSaveQuickEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actionStaff?.id) return;
+    const nameVal = quickName.trim();
+    if (!nameVal) {
+      toast.error('Employee Name is required');
+      return;
+    }
+    const isLocked = Boolean(actionStaff.is_locked) && !isSuperAdmin;
+    const origName = String(actionStaff.employee_name || actionStaff.name || '').trim();
+    const origPhone = String(actionStaff.phone || '').trim();
+    const payload: Record<string, any> = {};
+    if (!(isLocked && origName)) payload.employee_name = nameVal;
+    if (!(isLocked && origPhone)) payload.phone = quickPhone.trim() || null;
+    if (Object.keys(payload).length === 0) {
+      toast.info('Locked fields cannot be modified by Admin');
+      return;
+    }
+    setIsSavingQuick(true);
+    try {
+      const res = await fetchWithRetry(`/api/staff/${actionStaff.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Failed to update staff');
+      }
+      toast.success('Staff updated');
+      setActionStaff(null);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update staff');
+    } finally {
+      setIsSavingQuick(false);
+    }
+  };
+
+  const handleQuickDocUpload = async (e: React.ChangeEvent<HTMLInputElement>, docType: string) => {
+    const file = e.target.files?.[0];
+    if (!file || !actionStaff?.id || uploadingDocType) {
+      e.target.value = '';
+      return;
+    }
+    setUploadingDocType(docType);
+    try {
+      const empName = quickName.trim() || actionStaff.employee_name || actionStaff.name || 'Staff';
+      const siteObj = siteList.find((s) => s.id === (actionStaff.site_id || actionStaff.siteId));
+      const siteName = siteObj?.name || actionStaff.site_name || actionStaff.siteName || '';
+      const desig = actionStaff.designation || actionStaff.role || '';
+
+      const uploadData = new FormData();
+      uploadData.append('file', file);
+      uploadData.append('staff_id', actionStaff.id);
+      uploadData.append('employee_name', empName);
+      uploadData.append('employeeName', empName);
+      uploadData.append('doc_type', docType);
+      uploadData.append('docType', docType);
+      uploadData.append('document_type', docType);
+      uploadData.append('site_name', siteName);
+      uploadData.append('siteName', siteName);
+      uploadData.append('designation', desig);
+
+      const res = await fetchWithRetry('/api/documents/upload', {
+        method: 'POST',
+        body: uploadData,
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({ error: 'Upload failed' }));
+        throw new Error(errJson.error || `Upload failed (${res.status})`);
+      }
+      const resJson = await res.json();
+      const newDoc = resJson.document || {
+        id: `temp-${Date.now()}`,
+        staff_id: actionStaff.id,
+        document_type: docType,
+        file_name: file.name,
+        view_url: resJson.view_url,
+        gcp_file_url: resJson.gcp_file_url,
+      };
+      setActionDocs((prev) => [
+        ...prev.filter((d) => !isMatchingDocType(d.document_type || d.doc_type || d.type || d.file_name, docType)),
+        newDoc,
+      ]);
+      toast.success(`${docType} uploaded`);
+      setRefreshKey((prev) => prev + 1);
+    } catch (err: any) {
+      toast.error(err.message || `Failed to upload ${docType}`);
+    } finally {
+      setUploadingDocType(null);
+      e.target.value = '';
+    }
   };
 
   const updateStaffStatus = async (body: Record<string, any>, okMsg: string) => {
@@ -935,6 +1037,9 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
 
   const actionStaffName = actionStaff?.employee_name || actionStaff?.name || 'Staff';
   const actionStaffLeft = String(actionStaff?.left_date || actionStaff?.leftDate || '').slice(0, 10);
+  const isActionPartiallyLocked = Boolean(actionStaff?.is_locked) && !isSuperAdmin;
+  const isQuickNameLocked = isActionPartiallyLocked && Boolean(String(actionStaff?.employee_name || actionStaff?.name || '').trim());
+  const isQuickPhoneLocked = isActionPartiallyLocked && Boolean(String(actionStaff?.phone || '').trim());
 
   return (
     <div className="space-y-6 font-sans text-gray-800 bg-white p-6 rounded-2xl shadow-xs border border-gray-100">
@@ -950,97 +1055,348 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
         }}
       />
 
+      {previewDoc && (
+        <DocumentViewerModal
+          isOpen={!!previewDoc}
+          onClose={() => setPreviewDoc(null)}
+          documentId={previewDoc.id}
+          url={previewDoc.url}
+          fileName={previewDoc.fileName}
+          title={previewDoc.title}
+        />
+      )}
+
       {actionStaff && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
           onClick={() => setActionStaff(null)}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl w-full max-w-sm border border-gray-200 p-6 space-y-4"
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-gray-200 overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-              <h3 className="font-bold text-gray-900 text-base">{actionStaffName}</h3>
+            {/* Header */}
+            <div className="bg-[#34495E] px-5 py-3.5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                    actionStaff.status === 'Inactive' ? 'bg-gray-500' : 'bg-[#20B2AA]'
+                  }`}
+                >
+                  {actionStaffName.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm truncate">{actionStaffName}</h3>
+                  <div className="flex items-center gap-1.5 text-[10px] text-gray-300 font-mono">
+                    {actionStaff.biometric_code && <span>#{actionStaff.biometric_code}</span>}
+                    <span
+                      className={`px-1.5 py-0.2 rounded font-sans font-bold uppercase ${
+                        actionStaff.status === 'Inactive'
+                          ? 'bg-rose-500/20 text-rose-200'
+                          : 'bg-emerald-500/20 text-emerald-200'
+                      }`}
+                    >
+                      {actionStaff.status === 'Inactive' ? 'Inactive' : 'Active'}
+                    </span>
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setActionStaff(null)}
-                className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                className="text-gray-300 hover:text-white p-1 rounded cursor-pointer"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setEditStaff(actionStaff);
-                setActionStaff(null);
-              }}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg cursor-pointer"
-            >
-              <Pencil className="w-4 h-4" />
-              Edit Details
-            </button>
+            {/* Tabs */}
+            <div role="tablist" className="grid grid-cols-2 bg-slate-50 border-b border-gray-200 px-3 pt-2 gap-1.5">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={actionTab === 'edit'}
+                onClick={() => setActionTab('edit')}
+                className={`flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-t-lg border-b-2 transition-colors cursor-pointer ${
+                  actionTab === 'edit'
+                    ? 'bg-white text-[#178d87] border-[#20B2AA]'
+                    : 'text-gray-500 hover:text-gray-700 border-transparent'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit &amp; Docs
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={actionTab === 'status'}
+                onClick={() => setActionTab('status')}
+                className={`flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-t-lg border-b-2 transition-colors cursor-pointer ${
+                  actionTab === 'status'
+                    ? 'bg-white text-rose-700 border-rose-500'
+                    : 'text-gray-500 hover:text-gray-700 border-transparent'
+                }`}
+              >
+                {actionStaff.status === 'Inactive' ? (
+                  <UserCheck className="w-3.5 h-3.5" />
+                ) : (
+                  <UserX className="w-3.5 h-3.5" />
+                )}
+                Active / Inactive
+              </button>
+            </div>
 
-            {actionStaff.status === 'Inactive' ? (
-              <div className="space-y-2 pt-2 border-t border-gray-100">
-                <p className="text-xs text-gray-600">
-                  Inactive{actionStaffLeft ? ` since ${actionStaffLeft}` : ''}. Shown in attendance up to the month they left.
-                </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateStaffStatus({ status: 'Active', left_date: null, inactive_reason: '' }, `${actionStaffName} reactivated`)
-                  }
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
-                >
-                  <UserCheck className="w-4 h-4" />
-                  Reactivate
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3 pt-2 border-t border-gray-100">
-                <p className="text-xs text-gray-600">
-                  Deactivate from left date. Staff stays visible in months up to and including the left month (history intact), hidden after.
-                </p>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Left Date <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={leftDate}
-                    onChange={(e) => setLeftDate(e.target.value)}
-                    className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-rose-500"
-                  />
+            {/* Tab Panel */}
+            <div role="tabpanel" className="p-5">
+              {actionTab === 'edit' ? (
+                <form onSubmit={handleSaveQuickEdit} className="space-y-4">
+                  {isActionPartiallyLocked && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2 text-[11px] text-amber-800">
+                      <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Locked record: empty fields &amp; missing docs can still be added.</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-bold text-gray-700">
+                          Full Name <span className="text-red-500">*</span>
+                        </label>
+                        {isQuickNameLocked && (
+                          <Lock className="w-3 h-3 text-amber-600" aria-label="Locked" />
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        disabled={isQuickNameLocked}
+                        value={quickName}
+                        onChange={(e) => setQuickName(e.target.value)}
+                        placeholder="e.g. Rahul Sharma"
+                        className={`w-full border rounded-lg px-3 py-2 text-xs font-semibold outline-none ${
+                          isQuickNameLocked
+                            ? 'bg-slate-100 text-gray-500 border-gray-200 cursor-not-allowed'
+                            : 'bg-white border-gray-300 text-gray-800 focus:border-[#20B2AA]'
+                        }`}
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-bold text-gray-700">Phone Number</label>
+                        {isQuickPhoneLocked && (
+                          <Lock className="w-3 h-3 text-amber-600" aria-label="Locked" />
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        disabled={isQuickPhoneLocked}
+                        value={quickPhone}
+                        onChange={(e) => setQuickPhone(e.target.value)}
+                        placeholder="9876543210"
+                        className={`w-full border rounded-lg px-3 py-2 text-xs font-mono outline-none ${
+                          isQuickPhoneLocked
+                            ? 'bg-slate-100 text-gray-500 border-gray-200 cursor-not-allowed'
+                            : 'bg-white border-gray-300 text-gray-800 focus:border-[#20B2AA]'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Quick KYC Document Upload / View */}
+                  <div className="space-y-2 pt-2 border-t border-gray-100">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#20B2AA]">
+                      Documents
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {['Aadhaar Card', 'PAN Card', 'Bank Passbook', 'UAN Card', 'ESIC Card'].map((docType) => {
+                        const doc = actionDocs.find((d) =>
+                          isMatchingDocType(d.document_type || d.doc_type || d.type || d.file_name, docType)
+                        );
+                        const isUploading = uploadingDocType === docType;
+                        const shortLabel = docType.split(' ')[0];
+
+                        if (doc) {
+                          return (
+                            <div
+                              key={docType}
+                              className="flex items-center gap-1 px-2 py-1.5 border border-teal-200 rounded-lg bg-teal-50/60"
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewDoc({
+                                    id: doc.id,
+                                    fileName: doc.file_name || `${docType}.pdf`,
+                                    title: `${actionStaffName} - ${docType}`,
+                                    url: doc.view_url || doc.gcp_file_url,
+                                  })
+                                }
+                                className="flex-1 text-left text-[11px] font-bold text-teal-800 hover:text-teal-950 truncate cursor-pointer"
+                              >
+                                View {shortLabel}
+                              </button>
+                              {!isActionPartiallyLocked && (
+                                <label
+                                  className="p-0.5 text-gray-500 hover:text-teal-700 cursor-pointer shrink-0"
+                                  title={`Replace ${docType}`}
+                                >
+                                  {isUploading ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
+                                  ) : (
+                                    <Upload className="w-3.5 h-3.5" />
+                                  )}
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.png,.jpg,.jpeg"
+                                    className="hidden"
+                                    disabled={!!uploadingDocType}
+                                    onChange={(e) => handleQuickDocUpload(e, docType)}
+                                  />
+                                </label>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <label
+                            key={docType}
+                            className={`flex items-center justify-center gap-1.5 px-2 py-1.5 border border-dashed border-gray-300 rounded-lg text-[11px] font-semibold text-gray-600 transition-colors ${
+                              uploadingDocType
+                                ? 'opacity-60 cursor-not-allowed'
+                                : 'cursor-pointer hover:border-[#20B2AA] hover:bg-teal-50/40 hover:text-teal-800'
+                            }`}
+                          >
+                            {isUploading ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#20B2AA]" />
+                            ) : (
+                              <Upload className="w-3.5 h-3.5" />
+                            )}
+                            <span className="truncate">{isUploading ? 'Uploading...' : shortLabel}</span>
+                            <input
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg"
+                              className="hidden"
+                              disabled={!!uploadingDocType}
+                              onChange={(e) => handleQuickDocUpload(e, docType)}
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-gray-100 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditStaff(actionStaff);
+                        setActionStaff(null);
+                      }}
+                      className="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                    >
+                      Full Profile &rarr;
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSavingQuick || (isQuickNameLocked && isQuickPhoneLocked)}
+                      className="px-4 py-2 rounded-lg bg-[#20B2AA] hover:bg-[#1ca19a] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {isSavingQuick && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Save Changes
+                    </button>
+                  </div>
+                </form>
+              ) : actionStaff.status === 'Inactive' ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-gray-600">
+                    Inactive{actionStaffLeft ? ` since ${actionStaffLeft}` : ''}. Shown in attendance up to the month they left.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateStaffStatus({ status: 'Active', left_date: null, inactive_reason: '' }, `${actionStaffName} reactivated`)
+                    }
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                  >
+                    <UserCheck className="w-4 h-4" />
+                    Reactivate
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Reason (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Resigned, Terminated, Site transfer"
-                    value={leftReason}
-                    onChange={(e) => setLeftReason(e.target.value)}
-                    className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-rose-500"
-                  />
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs text-gray-600">
+                    Deactivate from left date. Staff stays visible in months up to and including the left month (history intact), hidden after.
+                  </p>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">
+                      Left Date <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={leftDate}
+                      onChange={(e) => setLeftDate(e.target.value)}
+                      className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-rose-500"
+                    />
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {(() => {
+                        const fmt = (dt: Date) =>
+                          `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                        const now = new Date();
+                        return [
+                          { label: 'Prev End', val: fmt(new Date(selectedYear, selectedMonth - 1, 0)) },
+                          { label: '1st', val: fmt(new Date(selectedYear, selectedMonth - 1, 1)) },
+                          { label: 'Yesterday', val: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) },
+                          { label: 'Today', val: fmt(now) },
+                          { label: 'Month End', val: fmt(new Date(selectedYear, selectedMonth, 0)) },
+                        ].map((p) => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => setLeftDate(p.val)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                              leftDate === p.val
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200 hover:border-rose-300'
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        ));
+                      })()}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Reason (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Resigned, Terminated, Site transfer"
+                      value={leftReason}
+                      onChange={(e) => setLeftReason(e.target.value)}
+                      className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-rose-500"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!leftDate}
+                    onClick={() =>
+                      updateStaffStatus(
+                        { status: 'Inactive', left_date: leftDate, inactive_reason: leftReason },
+                        `${actionStaffName} marked as Inactive`
+                      )
+                    }
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-lg cursor-pointer"
+                  >
+                    <UserX className="w-4 h-4" />
+                    Deactivate
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={!leftDate}
-                  onClick={() =>
-                    updateStaffStatus(
-                      { status: 'Inactive', left_date: leftDate, inactive_reason: leftReason },
-                      `${actionStaffName} marked as Inactive`
-                    )
-                  }
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-lg cursor-pointer"
-                >
-                  <UserX className="w-4 h-4" />
-                  Deactivate
-                </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1432,13 +1788,9 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
               let empWorkedOnWo = 0;
               let empAbsent = 0;
 
-              const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
               for (let d = 1; d <= daysInMonth; d++) {
                 const dateStr = `${selectedYear}-${selectedMonth.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}`;
-                const dayDate = new Date(selectedYear, selectedMonth - 1, d);
-                const dayName = DAY_NAMES[dayDate.getDay()];
-                const offDays = (emp.weeklyOff || '').toLowerCase().split(/[,/&]+/).map(s => s.trim());
-                const isWeeklyOff = Boolean(emp.weeklyOff && emp.weeklyOff !== 'None' && offDays.includes(dayName.toLowerCase()));
+                const isWeeklyOff = isWeeklyOffDate(emp.weeklyOff, new Date(selectedYear, selectedMonth - 1, d));
 
                 const rec = empMap.get(dateStr);
                 const st = rec?.status;
@@ -1504,9 +1856,9 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              openStaffActions(emp.id);
+                              openStaffActions(emp.id, 'status');
                             }}
-                            title="Edit details / deactivate"
+                            title="Active / Inactive (or edit)"
                             className={`w-10 h-10 rounded-full text-white flex items-center justify-center font-bold text-xs shadow-xs flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-blue-300 ${
                               emp.status === 'Inactive'
                                 ? 'bg-gray-400'
@@ -1518,7 +1870,20 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
 
                           <div className="text-left">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-gray-900 text-xs">{emp.name}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  if (isMultiSelectMode) return;
+                                  e.stopPropagation();
+                                  openStaffActions(emp.id, 'edit');
+                                }}
+                                title={isMultiSelectMode ? undefined : 'Edit name, phone & documents'}
+                                className={`font-bold text-gray-900 text-xs text-left ${
+                                  isMultiSelectMode ? '' : 'hover:text-[#178d87] hover:underline cursor-pointer'
+                                }`}
+                              >
+                                {emp.name}
+                              </button>
                               {emp.weeklyOff && (
                                 <span className="text-[9px] font-extrabold text-red-600 bg-red-100/90 border border-red-200 px-1.5 py-0.2 rounded uppercase">
                                   {emp.weeklyOff}
@@ -1576,15 +1941,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                         .padStart(2, '0')}-${d.toString().padStart(2, '0')}`;
                       const record = empMap.get(dateStr);
 
-                      const dayDate = new Date(selectedYear, selectedMonth - 1, d);
-                      const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                      const dayName = DAY_NAMES[dayDate.getDay()];
-                      const offDays = (emp.weeklyOff || '').toLowerCase().split(/[,/&]+/).map((s: string) => s.trim());
-                      const isWeeklyOff = Boolean(
-                        emp.weeklyOff &&
-                        emp.weeklyOff !== 'None' &&
-                        offDays.includes(dayName.toLowerCase())
-                      );
+                      const isWeeklyOff = isWeeklyOffDate(emp.weeklyOff, new Date(selectedYear, selectedMonth - 1, d));
 
                       const rawStatus = record?.status;
                       let displayStatus = rawStatus;

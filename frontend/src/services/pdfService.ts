@@ -12,6 +12,7 @@ import {
 import {
   computeMaterialCalculations,
 } from '@/features/invoices/utils/materialCalculator';
+import { isWeeklyOffDate } from '@/features/attendance/utils/attendanceMapper';
 
 export function formatCleanCompanyAddress(rawAddr1: string = '', rawAddr2: string = ''): { line1: string; line2: string } {
   const rawCombined = `${rawAddr1 || ''}, ${rawAddr2 || ''}`;
@@ -843,7 +844,7 @@ export const pdfService = {
       groupsMap.get(groupKey)!.push(emp);
     }
 
-    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 
     let groupsHtml = '';
     let grandPresent = 0;
@@ -863,13 +864,13 @@ export const pdfService = {
         let empWO = 0;
         let empWoExtra = 0;
 
-        const offDays = (emp.weeklyOff || '').toLowerCase().split(/[,/&]+/).map((s: string) => s.trim());
+
 
         for (let d = 1; d <= daysInMonth; d++) {
           const dateStr = `${data.year}-${monthNum.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}`;
-          const dayDate = new Date(Number(data.year), monthNum - 1, d);
-          const dayName = DAY_NAMES[dayDate.getDay()];
-          const isWeeklyOff = Boolean(emp.weeklyOff && emp.weeklyOff !== 'None' && offDays.includes(dayName.toLowerCase()));
+
+
+          const isWeeklyOff = isWeeklyOffDate(emp.weeklyOff, new Date(Number(data.year), monthNum - 1, d));
 
           const rec = data.attendanceByEmployee?.get(emp.id)?.get(dateStr);
           const st = (rec?.status || '').toUpperCase().trim();
