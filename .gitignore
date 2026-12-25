@@ -43,3 +43,7 @@ old frontend/
 
 # Documentation & notes (stored in separate docs branch)
 *.md
+
+
+# Private local files (spreadsheets, statements, working notes)
+local/

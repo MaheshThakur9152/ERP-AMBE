@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { GoogleAttendanceSheetService } from '../services/googleAttendanceSheetService';
+import { GoogleAttendanceSheetService } from '../src/services/googleAttendanceSheetService';
 
 async function runGoogleAttendanceTests() {
   console.log('--- Testing Google Attendance Sheet Service Unit Assertions ---');

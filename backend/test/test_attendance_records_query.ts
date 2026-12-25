@@ -1,14 +1,14 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import { AttendanceController } from '../controllers/attendanceController';
+import { AttendanceController } from '../src/controllers/attendanceController';
 
 async function runAttendanceRecordsTests() {
   console.log('--- Testing Attendance Records Query Regression Assertions ---');
 
   // Test 1: getRecords query in attendanceController.ts selects only verified existing columns
-  const controllerPath = fs.existsSync(path.join(__dirname, '../controllers/attendanceController.ts'))
-    ? path.join(__dirname, '../controllers/attendanceController.ts')
+  const controllerPath = fs.existsSync(path.join(__dirname, '../src/controllers/attendanceController.ts'))
+    ? path.join(__dirname, '../src/controllers/attendanceController.ts')
     : path.join(__dirname, '../../src/controllers/attendanceController.ts');
   const controllerCode = fs.readFileSync(controllerPath, 'utf8');
 

@@ -1,4 +1,4 @@
-import { TokenService } from '../services/tokenService';
+import { TokenService } from '../src/services/tokenService';
 
 async function runTokenVerification() {
   console.log('--- Testing TokenService hashing & generation ---');

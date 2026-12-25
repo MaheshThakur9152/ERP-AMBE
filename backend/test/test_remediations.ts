@@ -1,6 +1,6 @@
 import assert from 'assert';
-import { validateJwtConfig } from '../config/env';
-import { parseMonthYearRange } from '../services/payrollService';
+import { validateJwtConfig } from '../src/config/env';
+import { parseMonthYearRange } from '../src/services/payrollService';
 
 console.log('--- Testing CRIT and MAJOR Remediations ---');
 
@@ -37,7 +37,7 @@ console.log('✓ MAJ-13: parseMonthYearRange exact boundary parsing passed.');
 
 // 3. MAJ-06: Allowed lock tables
 console.log('Testing MAJ-06: ALLOWED_LOCK_TABLES...');
-import { ALLOWED_LOCK_TABLES } from '../middlewares/authMiddleware';
+import { ALLOWED_LOCK_TABLES } from '../src/middlewares/authMiddleware';
 assert.ok(ALLOWED_LOCK_TABLES.has('staff'), 'staff should be in ALLOWED_LOCK_TABLES');
 assert.ok(ALLOWED_LOCK_TABLES.has('attendance_sheets'), 'attendance_sheets should be in ALLOWED_LOCK_TABLES');
 assert.ok(ALLOWED_LOCK_TABLES.has('companies'), 'companies should be in ALLOWED_LOCK_TABLES');

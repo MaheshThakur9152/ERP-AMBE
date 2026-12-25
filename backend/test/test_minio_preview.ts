@@ -1,8 +1,8 @@
 import assert from 'assert';
-import { env } from '../config/env';
-import { OracleStorageService } from '../services/oracleStorageService';
-import { viewDocumentProxy } from '../controllers/documentController';
-import { pool } from '../db/pool';
+import { env } from '../src/config/env';
+import { OracleStorageService } from '../src/services/oracleStorageService';
+import { viewDocumentProxy } from '../src/controllers/documentController';
+import { pool } from '../src/db/pool';
 
 console.log('--- Running MinIO Document Preview Verification Tests ---');
 

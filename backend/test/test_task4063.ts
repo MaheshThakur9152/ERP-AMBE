@@ -1,9 +1,9 @@
 import assert from 'assert';
-import { NotificationService } from '../services/notificationService';
-import { AttendanceService } from '../services/attendanceService';
-import { SiteService } from '../services/siteService';
-import { getAllSiteDocuments, getEmployeeDocuments, getCompanyDocuments } from '../controllers/documentController';
-import { calculatePayroll } from '../services/payrollService';
+import { NotificationService } from '../src/services/notificationService';
+import { AttendanceService } from '../src/services/attendanceService';
+import { SiteService } from '../src/services/siteService';
+import { getAllSiteDocuments, getEmployeeDocuments, getCompanyDocuments } from '../src/controllers/documentController';
+import { calculatePayroll } from '../src/services/payrollService';
 
 console.log('--- Running TASK-4063 Verification Tests ---');
 

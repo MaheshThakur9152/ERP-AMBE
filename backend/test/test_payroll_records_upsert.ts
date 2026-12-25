@@ -4,8 +4,8 @@
  * Run: npx ts-node src/tests/test_payroll_records_upsert.ts
  */
 import assert from 'assert';
-import { pool } from '../db/pool';
-import { normalizeOptionalDate, upsertPayrollRecords, PayrollController } from '../controllers/payrollController';
+import { pool } from '../src/db/pool';
+import { normalizeOptionalDate, upsertPayrollRecords, PayrollController } from '../src/controllers/payrollController';
 
 function expect400(fn: () => unknown, field: string) {
   assert.throws(fn, (e: any) => e.statusCode === 400 && e.message.includes(field));
