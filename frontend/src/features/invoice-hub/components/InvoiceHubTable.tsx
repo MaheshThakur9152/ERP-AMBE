@@ -269,7 +269,9 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
   const [legacySiteName, setLegacySiteName] = useState<string>('');
   const [legacyMonth, setLegacyMonth] = useState<string>('June');
   const [legacyYear, setLegacyYear] = useState<string>('2026');
-  const [legacyBillNumber, setLegacyBillNumber] = useState<string>('');
+  // null = untouched: the field then shows suggestedLegacyNumber
+  const [typedLegacyNumber, setTypedLegacyNumber] = useState<string | null>(null);
+  const [legacyOriginal, setLegacyOriginal] = useState<{ type: string; number: string } | null>(null);
   const [legacyAmount, setLegacyAmount] = useState<string>('');
   const [legacyFile, setLegacyFile] = useState<File | null>(null);
   const [legacyPreviewUrl, setLegacyPreviewUrl] = useState<string | null>(null);
@@ -332,6 +334,16 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
   const currentPrefix = legacyInvoiceType === 'Proforma Invoice'
     ? (selectedCompany?.proforma_prefix || (selectedCompany?.entity_code === 'ASF' || selectedCompany?.name?.includes('ASF') ? 'ASF/P/26-27/' : 'AS/P/26-27/'))
     : (selectedCompany?.tax_prefix || (selectedCompany?.entity_code === 'ASF' || selectedCompany?.name?.includes('ASF') ? 'ASF/26-27/' : 'AS/26-27/'));
+
+  // An existing bill keeps its number unless its type changes; anything else gets the next number for type + entity.
+  const legacySequence = legacyInvoiceType === 'Proforma Invoice' ? selectedCompany?.proforma_sequence : selectedCompany?.tax_sequence;
+  const suggestedLegacyNumber =
+    legacyOriginal?.type === legacyInvoiceType
+      ? legacyOriginal.number
+      : selectedCompany
+      ? String((legacySequence ?? 0) + 1).padStart(3, '0')
+      : '';
+  const legacyBillNumber = typedLegacyNumber ?? suggestedLegacyNumber;
 
   // Inline Attachment Upload Modal state
   const [attachmentModalInvoice, setAttachmentModalInvoice] = useState<InvoiceRecord | null>(null);
@@ -463,32 +475,9 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
     }
   };
 
-  const nextLegacyNumber = (type: string, companyId: string, companies = dbCompanies) => {
-    const comp = companies.find((c) => c.id === companyId);
-    if (!comp) return '';
-    const seq = type === 'Proforma Invoice' ? comp.proforma_sequence : comp.tax_sequence;
-    return String((seq ?? 0) + 1).padStart(3, '0');
-  };
-
-  // New bill: follow type/entity unless the user typed a number. Existing bill: only a type change renumbers it.
-  const renumberLegacyBill = (type: 'Tax Invoice' | 'Proforma Invoice', companyId: string) => {
-    if (editingLegacyId) {
-      if (type === legacyInvoiceType) return;
-      const original = invoices.find((i) => i.id === editingLegacyId);
-      const originalType = original?.type === 'Proforma Invoice' ? 'Proforma Invoice' : 'Tax Invoice';
-      setLegacyBillNumber(
-        original && type === originalType
-          ? original.invoiceNo.slice(original.invoiceNo.lastIndexOf('/') + 1)
-          : nextLegacyNumber(type, companyId)
-      );
-      return;
-    }
-    const suggested = nextLegacyNumber(legacyInvoiceType, legacyCompanyId);
-    setLegacyBillNumber((prev) => (!prev || prev === suggested ? nextLegacyNumber(type, companyId) : prev));
-  };
-
-  const handleOpenLegacyCreate = async () => {
+  const handleOpenLegacyCreate = () => {
     setEditingLegacyId(null);
+    setLegacyOriginal(null);
     setLegacyExistingDocUrl(null);
     setLegacyInvoiceType('Tax Invoice');
     setLegacyCompanyId(dbCompanies[0]?.id || '');
@@ -497,19 +486,16 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
     setLegacySiteName('');
     setLegacyMonth('June');
     setLegacyYear('2026');
-    setLegacyBillNumber('');
+    setTypedLegacyNumber(null);
     setLegacyAmount('');
     setLegacyFile(null);
     if (legacyFileInputRef.current) legacyFileInputRef.current.value = '';
-    // Refresh first so the suggested number includes bills created or converted since page load
-    const companies = await loadMasterData();
-    const companyId = companies[0]?.id || '';
-    setLegacyCompanyId(companyId);
-    setLegacyBillNumber(nextLegacyNumber('Tax Invoice', companyId, companies));
     setIsLegacyModalOpen(true);
+    // Refresh so the suggested number includes bills created or converted since page load
+    loadMasterData();
   };
 
-  const handleOpenLegacyEdit = async (inv: InvoiceRecord) => {
+  const handleOpenLegacyEdit = (inv: InvoiceRecord) => {
     setEditingLegacyId(inv.id);
     setLegacyInvoiceType(inv.type === 'Proforma Invoice' ? 'Proforma Invoice' : 'Tax Invoice');
     const compId = inv.company_id || inv.companyId || dbCompanies.find((c) => c.name === inv.companies?.name)?.id || dbCompanies[0]?.id || '';
@@ -533,13 +519,14 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
       ? (comp?.proforma_prefix || (comp?.entity_code === 'ASF' || comp?.name?.includes('ASF') ? 'ASF/P/26-27/' : 'AS/P/26-27/'))
       : (comp?.tax_prefix || (comp?.entity_code === 'ASF' || comp?.name?.includes('ASF') ? 'ASF/26-27/' : 'AS/26-27/'));
     const rawNum = inv.invoiceNo.startsWith(pfx) ? inv.invoiceNo.slice(pfx.length) : inv.invoiceNo;
-    setLegacyBillNumber(rawNum);
+    setTypedLegacyNumber(null);
+    setLegacyOriginal({ type: inv.type === 'Proforma Invoice' ? 'Proforma Invoice' : 'Tax Invoice', number: rawNum });
     setLegacyAmount(String(inv.grand_total || inv.amount || ''));
     setLegacyFile(null);
     setLegacyExistingDocUrl(inv.certified_doc_view_url || inv.certified_doc_url || inv.certifiedDocUrl || (inv as any).view_url || null);
     if (legacyFileInputRef.current) legacyFileInputRef.current.value = '';
-    await loadMasterData();
     setIsLegacyModalOpen(true);
+    loadMasterData();
   };
 
   const handleSaveLegacyBill = async (e: React.FormEvent) => {
@@ -565,7 +552,8 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
     setIsSubmittingLegacy(true);
 
     try {
-      const fullInvoiceNo = legacyBillNumber.trim().startsWith(currentPrefix)
+      // A "/" means the stored number has a different prefix: send it whole
+      const fullInvoiceNo = legacyBillNumber.includes('/') || legacyBillNumber.trim().startsWith(currentPrefix)
         ? legacyBillNumber.trim()
         : `${currentPrefix}${legacyBillNumber.trim()}`;
 
@@ -602,7 +590,7 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
       setIsLegacyModalOpen(false);
       setEditingLegacyId(null);
       setLegacyExistingDocUrl(null);
-      setLegacyBillNumber('');
+      setTypedLegacyNumber(null);
       setLegacyAmount('');
       setLegacyFile(null);
       if (legacyFileInputRef.current) {
@@ -620,30 +608,29 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
   };
 
   // Load master sites and companies from real database
-  const loadMasterData = async (): Promise<typeof dbCompanies> => {
-    try {
-      const [sitesRes, compRes] = await Promise.all([
-        fetchWithRetry('/api/sites'),
-        fetchWithRetry('/api/companies'),
-      ]);
-      if (sitesRes.ok) {
-        const sitesJson = await sitesRes.json();
-        const sData = Array.isArray(sitesJson.data) ? sitesJson.data : (Array.isArray(sitesJson) ? sitesJson : []);
-        setDbSites(sData);
-      }
-      if (compRes.ok) {
-        const compJson = await compRes.json();
-        const cData = Array.isArray(compJson.data) ? compJson.data : (Array.isArray(compJson) ? compJson : []);
-        setDbCompanies(cData);
-        if (cData.length > 0) {
-          setLegacyCompanyId((prev) => prev || cData[0].id);
-        }
-        return cData;
-      }
-    } catch (err) {
-      console.warn('Failed to load master sites/companies:', err);
-    }
-    return dbCompanies;
+  const loadMasterData = async () => {
+    const loadList = async (url: string): Promise<any[]> => {
+      const res = await fetchWithRetry(url);
+      if (!res.ok) throw new Error(`GET ${url} failed with status ${res.status}`);
+      const json = await res.json();
+      return Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+    };
+    // Independent: a sites failure must not leave company invoice sequences stale
+    await Promise.all([
+      loadList('/api/sites').then(setDbSites).catch((err) => {
+        console.warn('Failed to load master sites:', err);
+        toast.error('Failed to load sites');
+      }),
+      loadList('/api/companies')
+        .then((companies) => {
+          setDbCompanies(companies);
+          if (companies.length > 0) setLegacyCompanyId((prev) => prev || companies[0].id);
+        })
+        .catch((err) => {
+          console.warn('Failed to load master companies:', err);
+          toast.error('Failed to load companies. Suggested bill number may be out of date.');
+        }),
+    ]);
   };
 
   // Load invoices on mount directly from database endpoint
@@ -1575,11 +1562,7 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">Invoice Type *</label>
                   <select
                     value={legacyInvoiceType}
-                    onChange={(e) => {
-                      const type = e.target.value as 'Tax Invoice' | 'Proforma Invoice';
-                      renumberLegacyBill(type, legacyCompanyId);
-                      setLegacyInvoiceType(type);
-                    }}
+                    onChange={(e) => setLegacyInvoiceType(e.target.value as any)}
                     className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-800 font-semibold"
                   >
                     <option value="Tax Invoice">Tax Invoice</option>
@@ -1592,7 +1575,6 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
                   <select
                     value={legacyCompanyId}
                     onChange={(e) => {
-                      renumberLegacyBill(legacyInvoiceType, e.target.value);
                       setLegacyCompanyId(e.target.value);
                       const comp = dbCompanies.find((c) => c.id === e.target.value);
                       if (comp) {
@@ -1628,7 +1610,6 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
                       if (st) {
                         setLegacySiteName(st.site_name);
                         if (st.company_id) {
-                          renumberLegacyBill(legacyInvoiceType, st.company_id);
                           setLegacyCompanyId(st.company_id);
                           const comp = dbCompanies.find((c) => c.id === st.company_id);
                           if (comp) {
@@ -1704,13 +1685,13 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">Bill Number *</label>
                   <div className="flex rounded-lg border border-gray-200 overflow-hidden focus-within:ring-2 focus-within:ring-[#20B2AA]/30 focus-within:border-[#20B2AA]">
                     <span className="bg-slate-100 px-2.5 py-2 text-xs font-mono font-bold text-slate-700 border-r border-gray-200 select-none flex items-center shrink-0">
-                      {currentPrefix}
+                      {legacyBillNumber.includes('/') ? 'Full no.' : currentPrefix}
                     </span>
                     <input
                       type="text"
                       placeholder="052"
                       value={legacyBillNumber}
-                      onChange={(e) => setLegacyBillNumber(e.target.value.replace(/[^0-9a-zA-Z-]/g, ''))}
+                      onChange={(e) => setTypedLegacyNumber(e.target.value.replace(/[^0-9a-zA-Z-]/g, ''))}
                       className="w-full bg-white px-3 py-2 text-xs font-mono text-gray-800 outline-none"
                       required
                     />

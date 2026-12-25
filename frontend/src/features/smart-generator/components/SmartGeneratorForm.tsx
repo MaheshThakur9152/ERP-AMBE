@@ -241,10 +241,12 @@ export const SmartGeneratorForm: React.FC<SmartGeneratorFormProps> = ({
       // Site id wins outright: Ajmera HK and Ajmera KEYMAN share one site name, so names are only a fallback.
       const sameText = (a?: string, b?: string) =>
         Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+      const nameMatches = sites.filter((s) => sameText(s.siteName || (s as any).site_name, recSiteName));
+      // Ambiguous name: leave the site blank so the user picks it
       const matchingSite =
         sites.find((s) => recSiteId && s.id === recSiteId) ||
         sites.find((s) => sameText(s.codeName || (s as any).code_name, recCodeName)) ||
-        sites.find((s) => sameText(s.siteName || (s as any).site_name, recSiteName));
+        (nameMatches.length === 1 ? nameMatches[0] : undefined);
 
       if (matchingSite) {
         setSelectedSiteId(matchingSite.id);
@@ -735,11 +737,13 @@ export const SmartGeneratorForm: React.FC<SmartGeneratorFormProps> = ({
                 <select
                   value={selectedSiteId}
                   onChange={(e) => {
-                    setIsEditLoaded(false);
+                    // First pick on a bill with no known site keeps its saved line items
+                    if (selectedSiteId) setIsEditLoaded(false);
                     setSelectedSiteId(e.target.value);
                   }}
                   className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-800 font-medium transition-all focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 truncate"
                 >
+                  {!selectedSiteId && <option value="" disabled>Select a site</option>}
                   {availableSites.map((s: Site) => (
                     <option key={s.id} value={s.id}>
                       🏢 {s.codeName || s.code_name ? `[${s.codeName || s.code_name}] ` : ''}{s.siteName} ({s.clientName})

@@ -1580,7 +1580,27 @@ export class InvoiceQueryService {
       : (company?.tax_prefix || 'AS/26-27/');
 
     const rawBill = (body.billNumber || body.invoice_no || '').trim();
-    const finalInvoiceNo = rawBill.startsWith(expectedPrefix) ? rawBill : `${expectedPrefix}${rawBill}`;
+    const currentRes = await pool.query('SELECT invoice_no FROM public.invoices WHERE id = $1', [id]);
+    const currentInvoiceNo = currentRes.rows[0]?.invoice_no;
+    // An unchanged number is kept as stored, even when its prefix differs from the company's current one
+    const finalInvoiceNo =
+      rawBill === currentInvoiceNo || rawBill.startsWith(expectedPrefix) ? rawBill : `${expectedPrefix}${rawBill}`;
+
+    if (finalInvoiceNo !== currentInvoiceNo) {
+      const dupRes = await pool.query(
+        'SELECT status FROM public.invoices WHERE invoice_no = $1 AND id <> $2 LIMIT 1',
+        [finalInvoiceNo, id]
+      );
+      if (dupRes.rows.length > 0) {
+        const err: any = new Error(
+          dupRes.rows[0].status === 'Cancelled'
+            ? `Invoice #${finalInvoiceNo} is cancelled and cannot be reused.`
+            : `Invoice #${finalInvoiceNo} already exists in the database.`
+        );
+        err.statusCode = 409;
+        throw err;
+      }
+    }
 
     const numericAmount = Number(body.amount) || 0;
 
