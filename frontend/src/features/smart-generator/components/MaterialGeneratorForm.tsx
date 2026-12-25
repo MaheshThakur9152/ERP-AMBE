@@ -161,11 +161,11 @@ export const MaterialGeneratorForm: React.FC<MaterialGeneratorFormProps> = ({
 
     if (invoiceType === 'Proforma Invoice') {
       const prefix = selectedCompany.proforma_prefix || 'BE/P/26-27/';
-      const seq = selectedCompany.proforma_sequence ?? 1;
+      const seq = (selectedCompany.proforma_sequence ?? 0) + 1;
       setInvoiceNo(`${prefix}${String(seq).padStart(2, '0')}`);
     } else {
       const prefix = selectedCompany.tax_prefix || 'BE/26-27/';
-      const seq = selectedCompany.tax_sequence ?? 1;
+      const seq = (selectedCompany.tax_sequence ?? 0) + 1;
       setInvoiceNo(`${prefix}${String(seq).padStart(2, '0')}`);
     }
   }, [selectedCompanyId, invoiceType, companies, initialRecord, editId]);

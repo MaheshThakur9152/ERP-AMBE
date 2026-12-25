@@ -256,7 +256,7 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
 
   // Master database reference state for Real Sites and Companies
   const [dbSites, setDbSites] = useState<Array<{ id: string; site_name: string; client_name?: string; code_name?: string; company_id?: string }>>([]);
-  const [dbCompanies, setDbCompanies] = useState<Array<{ id: string; name: string; entity_code?: string; tax_prefix?: string; proforma_prefix?: string }>>([]);
+  const [dbCompanies, setDbCompanies] = useState<Array<{ id: string; name: string; entity_code?: string; tax_prefix?: string; proforma_prefix?: string; tax_sequence?: number; proforma_sequence?: number }>>([]);
 
   // Log Legacy Bill Modal State
   const [isLegacyModalOpen, setIsLegacyModalOpen] = useState(false);
@@ -463,7 +463,31 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
     }
   };
 
-  const handleOpenLegacyCreate = () => {
+  const nextLegacyNumber = (type: string, companyId: string, companies = dbCompanies) => {
+    const comp = companies.find((c) => c.id === companyId);
+    if (!comp) return '';
+    const seq = type === 'Proforma Invoice' ? comp.proforma_sequence : comp.tax_sequence;
+    return String((seq ?? 0) + 1).padStart(3, '0');
+  };
+
+  // New bill: follow type/entity unless the user typed a number. Existing bill: only a type change renumbers it.
+  const renumberLegacyBill = (type: 'Tax Invoice' | 'Proforma Invoice', companyId: string) => {
+    if (editingLegacyId) {
+      if (type === legacyInvoiceType) return;
+      const original = invoices.find((i) => i.id === editingLegacyId);
+      const originalType = original?.type === 'Proforma Invoice' ? 'Proforma Invoice' : 'Tax Invoice';
+      setLegacyBillNumber(
+        original && type === originalType
+          ? original.invoiceNo.slice(original.invoiceNo.lastIndexOf('/') + 1)
+          : nextLegacyNumber(type, companyId)
+      );
+      return;
+    }
+    const suggested = nextLegacyNumber(legacyInvoiceType, legacyCompanyId);
+    setLegacyBillNumber((prev) => (!prev || prev === suggested ? nextLegacyNumber(type, companyId) : prev));
+  };
+
+  const handleOpenLegacyCreate = async () => {
     setEditingLegacyId(null);
     setLegacyExistingDocUrl(null);
     setLegacyInvoiceType('Tax Invoice');
@@ -477,10 +501,15 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
     setLegacyAmount('');
     setLegacyFile(null);
     if (legacyFileInputRef.current) legacyFileInputRef.current.value = '';
+    // Refresh first so the suggested number includes bills created or converted since page load
+    const companies = await loadMasterData();
+    const companyId = companies[0]?.id || '';
+    setLegacyCompanyId(companyId);
+    setLegacyBillNumber(nextLegacyNumber('Tax Invoice', companyId, companies));
     setIsLegacyModalOpen(true);
   };
 
-  const handleOpenLegacyEdit = (inv: InvoiceRecord) => {
+  const handleOpenLegacyEdit = async (inv: InvoiceRecord) => {
     setEditingLegacyId(inv.id);
     setLegacyInvoiceType(inv.type === 'Proforma Invoice' ? 'Proforma Invoice' : 'Tax Invoice');
     const compId = inv.company_id || inv.companyId || dbCompanies.find((c) => c.name === inv.companies?.name)?.id || dbCompanies[0]?.id || '';
@@ -509,6 +538,7 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
     setLegacyFile(null);
     setLegacyExistingDocUrl(inv.certified_doc_view_url || inv.certified_doc_url || inv.certifiedDocUrl || (inv as any).view_url || null);
     if (legacyFileInputRef.current) legacyFileInputRef.current.value = '';
+    await loadMasterData();
     setIsLegacyModalOpen(true);
   };
 
@@ -590,7 +620,7 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
   };
 
   // Load master sites and companies from real database
-  const loadMasterData = async () => {
+  const loadMasterData = async (): Promise<typeof dbCompanies> => {
     try {
       const [sitesRes, compRes] = await Promise.all([
         fetchWithRetry('/api/sites'),
@@ -608,10 +638,12 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
         if (cData.length > 0) {
           setLegacyCompanyId((prev) => prev || cData[0].id);
         }
+        return cData;
       }
     } catch (err) {
       console.warn('Failed to load master sites/companies:', err);
     }
+    return dbCompanies;
   };
 
   // Load invoices on mount directly from database endpoint
@@ -1543,7 +1575,11 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">Invoice Type *</label>
                   <select
                     value={legacyInvoiceType}
-                    onChange={(e) => setLegacyInvoiceType(e.target.value as any)}
+                    onChange={(e) => {
+                      const type = e.target.value as 'Tax Invoice' | 'Proforma Invoice';
+                      renumberLegacyBill(type, legacyCompanyId);
+                      setLegacyInvoiceType(type);
+                    }}
                     className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-800 font-semibold"
                   >
                     <option value="Tax Invoice">Tax Invoice</option>
@@ -1556,6 +1592,7 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
                   <select
                     value={legacyCompanyId}
                     onChange={(e) => {
+                      renumberLegacyBill(legacyInvoiceType, e.target.value);
                       setLegacyCompanyId(e.target.value);
                       const comp = dbCompanies.find((c) => c.id === e.target.value);
                       if (comp) {
@@ -1591,6 +1628,7 @@ export const InvoiceHubTable: React.FC<InvoiceHubTableProps> = ({
                       if (st) {
                         setLegacySiteName(st.site_name);
                         if (st.company_id) {
+                          renumberLegacyBill(legacyInvoiceType, st.company_id);
                           setLegacyCompanyId(st.company_id);
                           const comp = dbCompanies.find((c) => c.id === st.company_id);
                           if (comp) {

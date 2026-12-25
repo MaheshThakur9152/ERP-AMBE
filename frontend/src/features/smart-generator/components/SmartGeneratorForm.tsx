@@ -238,20 +238,13 @@ export const SmartGeneratorForm: React.FC<SmartGeneratorFormProps> = ({
         initialRecord.sites?.code_name ||
         initialRecord.sites?.codeName;
 
-      const matchingSite = sites.find((s) => {
-        if (recSiteId && (s.id === recSiteId || (s as any).site_id === recSiteId)) return true;
-        const sNames = [
-          s.siteName,
-          (s as any).site_name,
-          s.codeName,
-          (s as any).code_name,
-          (s as any).name,
-        ].filter(Boolean).map((n: string) => n.trim().toLowerCase());
-
-        if (recSiteName && sNames.includes(recSiteName.trim().toLowerCase())) return true;
-        if (recCodeName && sNames.includes(recCodeName.trim().toLowerCase())) return true;
-        return false;
-      });
+      // Site id wins outright: Ajmera HK and Ajmera KEYMAN share one site name, so names are only a fallback.
+      const sameText = (a?: string, b?: string) =>
+        Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+      const matchingSite =
+        sites.find((s) => recSiteId && s.id === recSiteId) ||
+        sites.find((s) => sameText(s.codeName || (s as any).code_name, recCodeName)) ||
+        sites.find((s) => sameText(s.siteName || (s as any).site_name, recSiteName));
 
       if (matchingSite) {
         setSelectedSiteId(matchingSite.id);
